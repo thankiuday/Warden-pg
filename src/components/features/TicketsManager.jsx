@@ -97,20 +97,18 @@ export function TicketsManager({ role = "OWNER" }) {
 
   return (
     <div className="space-y-4">
-      <div className="overflow-x-auto pb-0.5">
-        <AppSegmentedControl
-          ariaLabel="Filter complaints"
-          value={statusFilter}
-          onValueChange={(v) => setStatusFilter(v || "ALL")}
-          options={[
-            { value: "ALL", label: "ALL" },
-            { value: "OPEN", label: "OPEN" },
-            { value: "IN_PROGRESS", label: "IN PROGRESS" },
-            { value: "REOPENED", label: "REOPENED" },
-            { value: "RESOLVED", label: "RESOLVED" },
-          ]}
-        />
-      </div>
+      <AppSegmentedControl
+        ariaLabel="Filter complaints"
+        value={statusFilter}
+        onValueChange={(v) => setStatusFilter(v || "ALL")}
+        options={[
+          { value: "ALL", label: "ALL" },
+          { value: "OPEN", label: "OPEN" },
+          { value: "IN_PROGRESS", label: "IN PROGRESS" },
+          { value: "REOPENED", label: "REOPENED" },
+          { value: "RESOLVED", label: "RESOLVED" },
+        ]}
+      />
 
       {loading ? (
         <SkeletonCard lines={4} />

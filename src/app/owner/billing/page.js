@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { Badge } from "@/components/keyframery/badge";
 import {
@@ -11,7 +12,7 @@ import {
   TableRow,
 } from "@/components/keyframery/table";
 import { Toolbar } from "@/components/keyframery/toolbar";
-import { Mail, Pencil, Plus, QrCode, RefreshCw, RotateCcw, Send, Trash2 } from "lucide-react";
+import { FileBarChart2, Mail, Pencil, PiggyBank, Plus, QrCode, RefreshCw, RotateCcw, Send, Trash2, Wallet, Zap } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader.jsx";
 import { ClaimsVerifier } from "@/components/features/ClaimsVerifier.jsx";
 import { apiFetch } from "@/components/ui/ApiClient.js";
@@ -251,6 +252,28 @@ export default function OwnerBillingPage() {
           }
         />
 
+        {/* Mobile quick links to the other finance screens under Money */}
+        <div className="no-scrollbar flex gap-2 overflow-x-auto pb-0.5 lg:hidden">
+          {[
+            { href: "/owner/deposits", label: "Deposits", icon: PiggyBank },
+            { href: "/owner/expenses", label: "Expenses & Cash", icon: Wallet },
+            { href: "/owner/electricity", label: "Meter Readings", icon: Zap },
+            { href: "/owner/reports", label: "Reports & Excel", icon: FileBarChart2 },
+          ].map((item) => {
+            const Icon = item.icon;
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-full border border-border bg-surface px-3.5 text-xs font-semibold text-foreground shadow-xs transition hover:border-primary/40 hover:bg-primary-soft"
+              >
+                <Icon className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                {item.label}
+              </Link>
+            );
+          })}
+        </div>
+
         <AppTabs
           defaultValue="claims"
           tabs={[
@@ -436,7 +459,7 @@ export default function OwnerBillingPage() {
                   </div>
 
                   <Card className="space-y-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex min-w-0 flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:justify-between">
                       <AppSegmentedControl
                         ariaLabel="Filter email delivery status"
                         value={emailFilter}

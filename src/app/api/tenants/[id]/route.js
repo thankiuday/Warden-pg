@@ -153,8 +153,28 @@ export async function PATCH(request, context) {
       if (body.monthlyRentRupees !== undefined) {
         target.monthlyRent = rupeesToPaise(body.monthlyRentRupees);
       }
+      if (body.depositTerms !== undefined) {
+        target.depositTerms = String(body.depositTerms || "").trim().slice(0, 300);
+      }
       if (body.securityDepositRupees !== undefined) {
-        target.securityDeposit = rupeesToPaise(body.securityDepositRupees);
+        const requested = rupeesToPaise(body.securityDepositRupees);
+        if (requested !== Number(target.securityDeposit || 0)) {
+          const { LedgerEntry } = await import("@/models/index.js");
+          const hasReceipt = await LedgerEntry.exists({
+            tenantId: target._id,
+            accountBucket: "SECURITY_DEPOSIT",
+            type: "DEPOSIT_RECEIPT",
+          });
+          if (hasReceipt) {
+            throw new AppError(
+              "Cannot edit security deposit directly once a deposit receipt is recorded in the ledger. Use the Deposits hub to record collections or checkout settlements.",
+              409,
+              "DEPOSIT_LEDGER_LOCKED"
+            );
+          }
+          target.securityDeposit = requested;
+          target.depositStatus = requested > 0 ? "PENDING_COLLECTION" : "NOT_APPLICABLE";
+        }
       }
       if (body.billingCycleType) {
         target.billingCycleType = body.billingCycleType;

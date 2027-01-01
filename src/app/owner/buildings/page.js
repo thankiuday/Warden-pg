@@ -24,6 +24,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader.jsx";
+import { PropertySwitch } from "@/components/layout/PropertySwitch.jsx";
 import { BuildingFormSheet } from "@/components/features/BuildingFormSheet.jsx";
 import { BulkRoomsSheet } from "@/components/features/BulkRoomsSheet.jsx";
 import { apiFetch } from "@/components/ui/ApiClient.js";
@@ -106,7 +107,8 @@ export default function OwnerBuildingsPage() {
 
   return (
     <>
-      <div className="space-y-6">
+      <div className="space-y-5">
+        <PropertySwitch active="buildings" />
         <PageHeader
           title="PG Buildings & Floor Setup"
           description="Create multiple PG buildings, set up floor-wise AC / Non-AC rooms, and manage beds cleanly."

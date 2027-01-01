@@ -91,19 +91,17 @@ export function ClaimsVerifier({ role = "OWNER" }) {
 
   return (
     <div className="space-y-4">
-      <div className="overflow-x-auto pb-0.5">
-        <AppSegmentedControl
-          ariaLabel="Filter payment claims"
-          value={statusFilter}
-          onValueChange={(v) => setStatusFilter(v || "PENDING")}
-          options={[
-            { value: "PENDING", label: "PENDING" },
-            { value: "APPROVED", label: "APPROVED" },
-            { value: "REJECTED", label: "REJECTED" },
-            { value: "ALL", label: "ALL" },
-          ]}
-        />
-      </div>
+      <AppSegmentedControl
+        ariaLabel="Filter payment claims"
+        value={statusFilter}
+        onValueChange={(v) => setStatusFilter(v || "PENDING")}
+        options={[
+          { value: "PENDING", label: "PENDING" },
+          { value: "APPROVED", label: "APPROVED" },
+          { value: "REJECTED", label: "REJECTED" },
+          { value: "ALL", label: "ALL" },
+        ]}
+      />
 
       {loading ? (
         <SkeletonCard lines={4} />

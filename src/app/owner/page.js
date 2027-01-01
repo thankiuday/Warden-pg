@@ -333,8 +333,8 @@ export default function OwnerHomePage() {
               </div>
             </Card>
 
-            {/* Quick Operations Grid */}
-            <div className="grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+            {/* Quick Operations Grid (desktop/tablet; mobile uses bottom bar + More hub) */}
+            <div className="hidden min-w-0 grid-cols-3 gap-3 sm:grid lg:grid-cols-6">
               {[
                 { href: "/owner/rooms", label: "Tenants & Beds", icon: BedDouble },
                 { href: "/owner/billing", label: "Verify & QR", icon: CreditCard },

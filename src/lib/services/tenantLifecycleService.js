@@ -1,5 +1,6 @@
 import {
   Building,
+  LedgerEntry,
   RoomBed,
   Session,
   Subscription,
@@ -172,8 +173,27 @@ export async function onboardTenant({ actor, data, kycFileMeta = null, request =
 
   const joiningDateUtc = parseIstDateString(data.joiningDate);
   const monthlyRentPaise = rupeesToPaise(data.monthlyRentRupees);
-  const depositAllowed = settings.securityDepositEnabled !== false;
-  const securityDepositPaise = depositAllowed ? rupeesToPaise(data.securityDepositRupees) : 0;
+  // Tenant-specific deposit decision: global PG setting is only a UI default, never a hard block.
+  const wantsDeposit =
+    data.collectDeposit === undefined
+      ? Number(data.securityDepositRupees || 0) > 0
+      : Boolean(data.collectDeposit);
+  const securityDepositPaise = wantsDeposit ? rupeesToPaise(data.securityDepositRupees) : 0;
+  const depositCollectedNow = securityDepositPaise > 0 ? data.depositCollectedNow !== false : false;
+  const depositPaymentMode = depositCollectedNow ? data.depositPaymentMode || "UPI" : "";
+  const depositReceivedBy = depositCollectedNow
+    ? actor.role === "WARDEN"
+      ? "WARDEN"
+      : data.depositReceivedBy || "OWNER"
+    : "";
+  const depositPaymentRef = depositCollectedNow ? String(data.depositPaymentRef || "").trim() : "";
+  const depositTerms = wantsDeposit ? String(data.depositTerms || "").trim() : "";
+  const depositStatus =
+    securityDepositPaise <= 0
+      ? "NOT_APPLICABLE"
+      : depositCollectedNow
+        ? "HELD"
+        : "PENDING_COLLECTION";
   let advanceAdjustedPaise = rupeesToPaise(data.advanceAdjustedRupees || 0);
 
   const preBed = await RoomBed.findById(data.bedId)
@@ -275,6 +295,12 @@ export async function onboardTenant({ actor, data, kycFileMeta = null, request =
       joiningDate: joiningDateUtc,
       monthlyRent: monthlyRentPaise,
       securityDeposit: securityDepositPaise,
+      depositStatus,
+      depositTerms,
+      depositCollectedAt: depositCollectedNow ? joiningDateUtc : null,
+      depositPaymentMode,
+      depositPaymentRef,
+      depositReceivedBy,
       billingCycleType: data.billingCycleType || settings.defaultBillingCycleType,
     });
 
@@ -313,6 +339,8 @@ export async function onboardTenant({ actor, data, kycFileMeta = null, request =
       status: "ACTIVE",
       monthlyRent: monthlyRentPaise,
       securityDeposit: securityDepositPaise,
+      depositStatus,
+      depositTerms,
       billingCycleType: createdUser.billingCycleType,
     });
 
@@ -361,7 +389,7 @@ export async function onboardTenant({ actor, data, kycFileMeta = null, request =
       await createdSub.save();
     }
 
-    if (securityDepositPaise > 0) {
+    if (securityDepositPaise > 0 && depositCollectedNow) {
       await createLedgerEntry({
         type: "DEPOSIT_RECEIPT",
         amount: securityDepositPaise,
@@ -371,7 +399,8 @@ export async function onboardTenant({ actor, data, kycFileMeta = null, request =
         billingMonth: cycle.billingMonth,
         createdBy: actor._id,
         verifiedBy: actor._id,
-        description: `Security deposit received for ${createdUser.name} (Room ${bed.roomNumber} Bed ${bed.bedNumber})`,
+        occurredAt: joiningDateUtc,
+        description: `Security deposit received (${depositPaymentMode}, by ${depositReceivedBy})${depositPaymentRef ? ` Ref: ${depositPaymentRef}` : ""} for ${createdUser.name} (Room ${bed.roomNumber} Bed ${bed.bedNumber})`,
       });
     }
 
@@ -749,8 +778,29 @@ export async function checkoutTenant({ actor, tenantId, data, request = null }) 
 
   const { outstandingRentPaise, electricityDuesPaise } = splitOpenSubscriptionDues(openSubs);
 
+  // Use reconciled deposit held from ledger if receipts exist; otherwise fall back to agreed deposit
+  // so legacy tenants without DEPOSIT_RECEIPT entries still settle cleanly.
+  const depEntries = await LedgerEntry.find({
+    tenantId: tenant._id,
+    accountBucket: "SECURITY_DEPOSIT",
+  })
+    .select("type direction amount")
+    .lean();
+  const ledgerCollected = depEntries
+    .filter((e) => e.type === "DEPOSIT_RECEIPT" && e.direction === "CREDIT")
+    .reduce((sum, e) => sum + Number(e.amount || 0), 0);
+  const ledgerOut = depEntries
+    .filter((e) => (e.type === "DEPOSIT_REFUND" || e.type === "ADJUSTMENT") && e.direction === "DEBIT")
+    .reduce((sum, e) => sum + Number(e.amount || 0), 0);
+  const hasDepositLedger = depEntries.some((e) => e.type === "DEPOSIT_RECEIPT");
+  const heldDepositPaise = hasDepositLedger
+    ? Math.max(0, ledgerCollected - ledgerOut)
+    : preTenant.depositStatus === "PENDING_COLLECTION"
+      ? 0
+      : Number(tenant.securityDeposit || 0);
+
   const settlement = calculateCheckoutSettlement({
-    securityDepositPaise: tenant.securityDeposit,
+    securityDepositPaise: heldDepositPaise,
     advanceAdjustmentPaise: advAdjPaise,
     outstandingRentPaise,
     electricityDuesPaise,
@@ -758,8 +808,44 @@ export async function checkoutTenant({ actor, tenantId, data, request = null }) 
     noticePenaltyPaise: rupeesToPaise(data.noticePenaltyRupees || 0),
   });
 
+  const totalDeductionsPaise =
+    settlement.outstandingRent +
+    settlement.electricityDues +
+    settlement.damages +
+    settlement.noticePenalty;
+  const retainedDeductions = Math.min(heldDepositPaise, totalDeductionsPaise);
+
+  const refundPaidNow = data.refundPaidNow !== false;
+  const refundMode = data.refundMode || "UPI";
+  const refundStatus =
+    settlement.netRefund > 0
+      ? refundPaidNow
+        ? "PAID"
+        : "PENDING"
+      : settlement.netRefund < 0
+        ? "RECEIVABLE"
+        : "NOT_REQUIRED";
+
+  const nextDepositStatus =
+    heldDepositPaise <= 0
+      ? preTenant.depositStatus === "PENDING_COLLECTION"
+        ? "PENDING_COLLECTION"
+        : "NOT_APPLICABLE"
+      : settlement.netRefund > 0
+        ? refundPaidNow
+          ? "REFUNDED"
+          : "REFUND_PENDING"
+        : "FORFEITED";
+
   const receiptNumber = generateTxRef("CHK");
   const billingMonth = getIstCalendarParts(checkoutUtc).monthKey;
+
+  // Update tenant's deposit status to reflect checkout outcome
+  await User.updateOne(
+    { _id: tenant._id },
+    { $set: { depositStatus: nextDepositStatus } }
+  );
+  tenant.depositStatus = nextDepositStatus;
 
   // Release bed atomically using snapshot from preTenant
   if (preTenant.currentBedId) {
@@ -784,16 +870,22 @@ export async function checkoutTenant({ actor, tenantId, data, request = null }) 
 
   const checkoutPayload = {
     ...settlement,
+    retainedDeductions,
+    refundStatus,
+    refundMode: settlement.netRefund > 0 && refundPaidNow ? refundMode : "",
     refundUtr: data.refundUtr || "",
     refundDate: checkoutUtc,
+    refundPaidAt: settlement.netRefund > 0 && refundPaidNow ? checkoutUtc : null,
     receiptNumber,
     approvedBy: actor._id,
     notes: data.notes || "",
+    agreedRefundNotes: data.agreedRefundNotes || "",
   };
 
   if (activeStay) {
     activeStay.status = "CHECKED_OUT";
     activeStay.checkOutDate = checkoutUtc;
+    activeStay.depositStatus = nextDepositStatus;
     activeStay.checkoutSettlement = checkoutPayload;
     await activeStay.save();
   }
@@ -803,7 +895,23 @@ export async function checkoutTenant({ actor, tenantId, data, request = null }) 
     { $set: { revokedAt: new Date() } }
   );
 
-  if (settlement.netRefund > 0) {
+  // Reconcile retained deductions in SECURITY_DEPOSIT so held fund drops cleanly to ₹0
+  if (retainedDeductions > 0 && hasDepositLedger) {
+    await createLedgerEntry({
+      type: "ADJUSTMENT",
+      amount: retainedDeductions,
+      direction: "DEBIT",
+      accountBucket: "SECURITY_DEPOSIT",
+      tenantId: tenant._id,
+      billingMonth,
+      createdBy: actor._id,
+      verifiedBy: actor._id,
+      occurredAt: checkoutUtc,
+      description: `Deposit retained against checkout dues/damages for ${tenant.name} (${receiptNumber})`,
+    });
+  }
+
+  if (settlement.netRefund > 0 && refundPaidNow) {
     await createLedgerEntry({
       type: "DEPOSIT_REFUND",
       amount: settlement.netRefund,
@@ -814,7 +922,7 @@ export async function checkoutTenant({ actor, tenantId, data, request = null }) 
       createdBy: actor._id,
       verifiedBy: actor._id,
       occurredAt: checkoutUtc,
-      description: `Checkout net deposit refund for ${tenant.name} (${receiptNumber})${data.refundUtr ? ` UTR: ${data.refundUtr}` : ""}`,
+      description: `Checkout net deposit refund (${refundMode}) for ${tenant.name} (${receiptNumber})${data.refundUtr ? ` UTR: ${data.refundUtr}` : ""}`,
     });
   }
 

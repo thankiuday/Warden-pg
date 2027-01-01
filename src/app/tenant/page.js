@@ -14,9 +14,11 @@ import {
   Home as HomeIcon,
   LifeBuoy,
   Megaphone,
-  Phone,
+  ShieldCheck,
+  Sparkles,
   Upload,
 } from "lucide-react";
+import { useAppShell } from "@/components/layout/AppShell.jsx";
 import { apiFetch } from "@/components/ui/ApiClient.js";
 import { useToast } from "@/components/ui/ClientProviders.jsx";
 import { Card, EmptyState, ErrorState, LoadingState, StatusPill } from "@/components/ui/Primitives.jsx";
@@ -24,6 +26,7 @@ import { formatDateDDMMMYYYY, formatINR } from "@/lib/clientFormat.js";
 
 export default function TenantHomePage() {
   const { showToast } = useToast();
+  const { features, openWardooAi } = useAppShell();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -47,6 +50,9 @@ export default function TenantHomePage() {
   const activeSub = data?.activeSubscription;
   const outstanding = data?.outstandingBalance || 0;
   const pinnedNotice = data?.pinnedNotices?.[0] || null;
+  const deposit = data?.depositSummary || null;
+  const showDepositCard =
+    deposit && (deposit.agreedPaise > 0 || deposit.collectedPaise > 0 || deposit.refundedPaise > 0);
 
   return (
     <>
@@ -117,6 +123,82 @@ export default function TenantHomePage() {
               </div>
             </div>
 
+            {/* Security Deposit Status Card (Separate Refundable Fund) */}
+            {showDepositCard && (
+              <Link
+                href="/tenant/statement#deposit"
+                className="block rounded-2xl border border-success/25 bg-surface p-4 shadow-card transition hover:border-success/50 hover:shadow-elevated"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex min-w-0 items-start gap-3">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-success-soft text-success">
+                      <ShieldCheck className="h-5 w-5" aria-hidden="true" />
+                    </div>
+                    <div className="min-w-0 space-y-0.5">
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                        {deposit.status === "PENDING_COLLECTION"
+                          ? "Security Deposit Pending"
+                          : deposit.status === "REFUND_PENDING"
+                            ? "Deposit Refund Pending"
+                            : deposit.status === "REFUNDED"
+                              ? "Security Deposit Refunded"
+                              : "Security Deposit Held"}
+                      </p>
+                      <p className="tabular-nums font-display text-xl font-bold text-foreground">
+                        {formatINR(
+                          deposit.status === "PENDING_COLLECTION"
+                            ? deposit.agreedPaise
+                            : deposit.status === "REFUNDED"
+                              ? deposit.refundedPaise
+                              : deposit.netHeldPaise || deposit.agreedPaise
+                        )}
+                      </p>
+                      <p className="truncate text-xs text-muted-foreground">
+                        {deposit.status === "HELD"
+                          ? [
+                              "Separate refundable fund",
+                              deposit.paymentMode && `via ${deposit.paymentMode}`,
+                              deposit.collectedAt && formatDateDDMMMYYYY(deposit.collectedAt),
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")
+                          : deposit.status === "PENDING_COLLECTION"
+                            ? "Agreed at onboarding — pending receipt confirmation"
+                            : deposit.status === "REFUND_PENDING"
+                              ? "Checkout completed — refund payout pending from Owner"
+                              : "Refund settled — tap to view details"}
+                      </p>
+                    </div>
+                  </div>
+                  <StatusPill status={deposit.status} className="shrink-0" />
+                </div>
+              </Link>
+            )}
+
+            {/* Wardoo AI Assistant Entry (hidden unless configured) */}
+            {features?.wardooAiEnabled && (
+              <button
+                type="button"
+                onClick={openWardooAi}
+                className="flex min-h-[56px] w-full items-center justify-between gap-3 rounded-2xl border border-primary/25 bg-primary-soft/60 px-4 py-3 text-left shadow-xs transition hover:border-primary/45 hover:bg-primary-soft active:scale-[0.99]"
+              >
+                <div className="flex min-w-0 items-center gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
+                    <Sparkles className="h-5 w-5" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="truncate font-display text-sm font-bold text-foreground">
+                      Ask Wardoo AI
+                    </p>
+                    <p className="truncate text-xs text-muted-foreground">
+                      Dues, deposit, Wi-Fi, receipts &amp; help in EN / HI / GU / Hinglish
+                    </p>
+                  </div>
+                </div>
+                <ArrowRight className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+              </button>
+            )}
+
             {/* Pinned PG Notice */}
             {pinnedNotice && (
               <Alert
@@ -132,42 +214,27 @@ export default function TenantHomePage() {
               </Alert>
             )}
 
-            {/* Quick-Action Grid */}
+            {/* Quick-Action Shortcuts (only actions not duplicated by bottom tabs) */}
             <section aria-label="Quick Actions">
-              <h2 className="mb-3 font-display text-sm font-bold text-foreground">
-                Quick Actions
-              </h2>
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-5">
+              <div className="grid grid-cols-3 gap-2.5">
                 {[
                   {
-                    href: "/tenant/payments",
-                    label: "Pay Rent",
-                    icon: CreditCard,
-                    tint: "bg-primary-soft text-primary",
-                  },
-                  {
                     href: "/tenant/payments?upload=1",
-                    label: "Upload Receipt",
+                    label: "Upload Proof",
                     icon: Upload,
                     tint: "bg-success-soft text-success",
                   },
                   {
-                    href: "/tenant/helpdesk",
-                    label: "Raise Ticket",
-                    icon: LifeBuoy,
-                    tint: "bg-warning-soft text-warning",
-                  },
-                  {
-                    href: "/tenant/contacts",
-                    label: "Staff Contacts",
-                    icon: Phone,
-                    tint: "bg-info-soft text-info",
+                    href: "/tenant/statement",
+                    label: "Statement",
+                    icon: FileText,
+                    tint: "bg-primary-soft text-primary",
                   },
                   {
                     href: "/tenant/contacts#house",
-                    label: "House Info",
+                    label: "Wi-Fi & Info",
                     icon: HomeIcon,
-                    tint: "bg-violet-50 text-violet-600",
+                    tint: "bg-info-soft text-info",
                   },
                 ].map((item) => {
                   const Icon = item.icon;
@@ -175,14 +242,16 @@ export default function TenantHomePage() {
                     <Link
                       key={item.label}
                       href={item.href}
-                      className="group flex min-h-[88px] flex-col items-center justify-center gap-2 rounded-2xl border border-border bg-surface p-3.5 text-center shadow-card transition hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-elevated"
+                      className="group flex min-h-[78px] flex-col items-center justify-center gap-1.5 rounded-2xl border border-border bg-surface p-3 text-center shadow-card transition hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-elevated"
                     >
                       <div
-                        className={`flex h-10 w-10 items-center justify-center rounded-xl transition group-hover:scale-105 ${item.tint}`}
+                        className={`flex h-9 w-9 items-center justify-center rounded-xl transition group-hover:scale-105 ${item.tint}`}
                       >
-                        <Icon className="h-5 w-5" aria-hidden="true" />
+                        <Icon className="h-4.5 w-4.5" aria-hidden="true" />
                       </div>
-                      <span className="text-xs font-semibold text-foreground">{item.label}</span>
+                      <span className="text-[11px] font-semibold text-foreground sm:text-xs">
+                        {item.label}
+                      </span>
                     </Link>
                   );
                 })}

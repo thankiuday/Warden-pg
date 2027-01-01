@@ -28,7 +28,7 @@ export async function GET(request) {
     });
 
     if (actor.role === "TENANT") {
-      const [openSubs, recentClaims, activeTickets, pinnedNotices] = await Promise.all([
+      const [openSubs, recentClaims, activeTickets, pinnedNotices, depositEntries] = await Promise.all([
         Subscription.find({ tenantId: actor._id }).sort({ cycleStart: -1 }).limit(6).lean(),
         PaymentClaim.find({ tenantId: actor._id }).sort({ createdAt: -1 }).limit(5).lean(),
         Ticket.find({
@@ -45,6 +45,12 @@ export async function GET(request) {
           .sort({ isPinned: -1, createdAt: -1 })
           .limit(3)
           .lean(),
+        LedgerEntry.find({
+          tenantId: actor._id,
+          accountBucket: "SECURITY_DEPOSIT",
+        })
+          .select("type direction amount occurredAt")
+          .lean(),
       ]);
 
       const activeSubscription =
@@ -54,11 +60,51 @@ export async function GET(request) {
         0
       );
 
+      const depCollected = depositEntries
+        .filter((e) => e.type === "DEPOSIT_RECEIPT" && e.direction === "CREDIT")
+        .reduce((sum, e) => sum + Number(e.amount || 0), 0);
+      const depRefunded = depositEntries
+        .filter((e) => e.type === "DEPOSIT_REFUND" && e.direction === "DEBIT")
+        .reduce((sum, e) => sum + Number(e.amount || 0), 0);
+      const depRetained = depositEntries
+        .filter((e) => e.type === "ADJUSTMENT" && e.direction === "DEBIT")
+        .reduce((sum, e) => sum + Number(e.amount || 0), 0);
+      const agreedDeposit = Number(actor.securityDeposit || 0);
+      const hasReceipt = depositEntries.some((e) => e.type === "DEPOSIT_RECEIPT");
+      const netHeld = hasReceipt
+        ? Math.max(0, depCollected - depRefunded - depRetained)
+        : actor.depositStatus === "PENDING_COLLECTION"
+          ? 0
+          : agreedDeposit;
+      const depositStatus =
+        actor.depositStatus && actor.depositStatus !== "NOT_APPLICABLE"
+          ? actor.depositStatus
+          : netHeld > 0
+            ? "HELD"
+            : agreedDeposit > 0 && !hasReceipt
+              ? "PENDING_COLLECTION"
+              : "NOT_APPLICABLE";
+
+      const depositSummary = {
+        agreedPaise: agreedDeposit,
+        collectedPaise: depCollected,
+        refundedPaise: depRefunded,
+        retainedPaise: depRetained,
+        netHeldPaise: netHeld,
+        status: depositStatus,
+        terms: actor.depositTerms || "",
+        collectedAt: actor.depositCollectedAt || null,
+        paymentMode: actor.depositPaymentMode || "",
+        paymentRef: actor.depositPaymentRef || "",
+        receivedBy: actor.depositReceivedBy || "",
+      };
+
       return okResponse({
         role: "TENANT",
         unreadNotifications,
         activeSubscription,
         outstandingBalance,
+        depositSummary,
         pinnedNotices,
         activeTickets,
         recentClaims,

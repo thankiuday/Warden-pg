@@ -22,6 +22,7 @@ import { formatDateDDMMMYYYY } from "@/lib/clientFormat.js";
 
 export default function OwnerHelpdeskPage() {
   const { showToast } = useToast();
+  const [activeTab, setActiveTab] = useState("tickets");
   const [announcements, setAnnouncements] = useState([]);
   const [annOpen, setAnnOpen] = useState(false);
   const [title, setTitle] = useState("");
@@ -42,6 +43,10 @@ export default function OwnerHelpdeskPage() {
 
   useEffect(() => {
     loadAnnouncements();
+    if (typeof window !== "undefined") {
+      const tab = new URLSearchParams(window.location.search).get("tab");
+      if (tab === "notices" || tab === "tickets") setActiveTab(tab);
+    }
   }, [loadAnnouncements]);
 
   const handlePublish = async (e) => {
@@ -99,7 +104,8 @@ export default function OwnerHelpdeskPage() {
         />
 
         <AppTabs
-          defaultValue="tickets"
+          value={activeTab}
+          onValueChange={(v) => v && setActiveTab(v)}
           tabs={[
             {
               value: "tickets",

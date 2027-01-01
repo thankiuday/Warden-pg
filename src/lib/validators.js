@@ -169,7 +169,13 @@ export const onboardTenantSchema = z.object({
   policeVerificationStatus: z.enum(["PENDING", "SUBMITTED", "VERIFIED", "REJECTED"]).optional(),
   joiningDate: z.string().min(8),
   monthlyRentRupees: z.coerce.number().min(500).max(500000),
+  collectDeposit: z.boolean().optional(),
   securityDepositRupees: z.coerce.number().min(0).max(1000000),
+  depositCollectedNow: z.boolean().optional().default(true),
+  depositPaymentMode: z.enum(["UPI", "CASH", "BANK_TRANSFER"]).optional().default("UPI"),
+  depositReceivedBy: z.enum(["OWNER", "WARDEN"]).optional().default("OWNER"),
+  depositPaymentRef: z.string().trim().max(60).optional().default(""),
+  depositTerms: z.string().trim().max(300).optional().default(""),
   billingCycleType: z.enum(["FIXED_FIRST", "ROLLING_ANNIVERSARY"]).default("ROLLING_ANNIVERSARY"),
   advanceAdjustedRupees: z.coerce.number().min(0).max(500000).optional(),
   initialPaymentStatus: z.enum(["UNPAID", "PAID", "PARTIAL"]).optional().default("UNPAID"),
@@ -197,8 +203,28 @@ export const checkoutTenantSchema = z.object({
   advanceAdjustmentRupees: z.coerce.number().min(0).max(500000).default(0),
   damagesRupees: z.coerce.number().min(0).max(500000).default(0),
   noticePenaltyRupees: z.coerce.number().min(0).max(500000).default(0),
-  refundUtr: z.string().trim().max(40).optional(),
+  refundPaidNow: z.boolean().optional().default(true),
+  refundMode: z.enum(["UPI", "CASH", "BANK_TRANSFER"]).optional().default("UPI"),
+  refundUtr: z.string().trim().max(60).optional(),
   notes: z.string().trim().max(400).optional(),
+  agreedRefundNotes: z.string().trim().max(400).optional(),
+});
+
+export const collectDepositSchema = z.object({
+  amountRupees: z.coerce.number().min(1).max(1000000),
+  paymentMode: z.enum(["UPI", "CASH", "BANK_TRANSFER"]).default("UPI"),
+  receivedBy: z.enum(["OWNER", "WARDEN"]).default("OWNER"),
+  paymentRef: z.string().trim().max(60).optional().default(""),
+  terms: z.string().trim().max(300).optional(),
+  collectedDate: z.string().optional(),
+  note: z.string().trim().max(300).optional().default(""),
+});
+
+export const refundDepositSchema = z.object({
+  refundMode: z.enum(["UPI", "CASH", "BANK_TRANSFER"]).default("UPI"),
+  refundUtr: z.string().trim().max(60).optional().default(""),
+  refundDate: z.string().optional(),
+  notes: z.string().trim().max(300).optional().default(""),
 });
 
 export const createClaimSchema = z.object({

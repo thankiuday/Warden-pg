@@ -25,6 +25,7 @@ import {
   UserPlus,
   Wrench,
 } from "lucide-react";
+import { useAppShell } from "@/components/layout/AppShell.jsx";
 import { PageHeader } from "@/components/layout/PageHeader.jsx";
 import { BuildingFormSheet } from "@/components/features/BuildingFormSheet.jsx";
 import { BulkRoomsSheet } from "@/components/features/BulkRoomsSheet.jsx";
@@ -62,6 +63,7 @@ export default function BuildingDetailPage() {
   const params = useParams();
   const buildingId = params?.id;
   const { showToast } = useToast();
+  const { setDynamicTitle } = useAppShell();
 
   const [building, setBuilding] = useState(null);
   const [floors, setFloors] = useState([]);
@@ -123,6 +125,7 @@ export default function BuildingDetailPage() {
     try {
       const res = await apiFetch(`/api/buildings/${buildingId}`);
       setBuilding(res.building);
+      if (res.building?.name) setDynamicTitle(res.building.name);
       setFloors(res.floors || []);
       setStats(res.stats || null);
       setActiveFloor((prev) => {
@@ -136,7 +139,7 @@ export default function BuildingDetailPage() {
     } finally {
       setLoading(false);
     }
-  }, [buildingId]);
+  }, [buildingId, setDynamicTitle]);
 
   useEffect(() => {
     loadDetail();
@@ -320,7 +323,7 @@ export default function BuildingDetailPage() {
       <div className="space-y-5">
         <Link
           href="/owner/buildings"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted-foreground transition hover:text-foreground"
+          className="hidden items-center gap-1.5 text-xs font-semibold text-muted-foreground transition hover:text-foreground lg:inline-flex"
         >
           <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
           Back to All Buildings
@@ -414,7 +417,7 @@ export default function BuildingDetailPage() {
             )}
 
             {/* Filter Toolbar */}
-            <Toolbar aria-label="Filter rooms" className="flex flex-wrap items-center justify-between gap-2">
+            <Toolbar aria-label="Filter rooms" className="flex w-full min-w-0 flex-wrap items-center justify-between gap-2">
               <AppSegmentedControl
                 ariaLabel="Filter rooms by cooling or vacancy"
                 value={roomFilter}
@@ -852,6 +855,7 @@ export default function BuildingDetailPage() {
           <OnboardingStepperForm
             bed={onboardBed}
             busy={busy}
+            actorRole="OWNER"
             onSubmit={handleOnboardSubmit}
           />
         )}

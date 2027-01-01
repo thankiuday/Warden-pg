@@ -42,7 +42,7 @@ const STEPS = [
   { value: "billing", title: "Billing" },
 ];
 
-export function OnboardingStepperForm({ bed, busy, onSubmit }) {
+export function OnboardingStepperForm({ bed, busy, onSubmit, actorRole = "OWNER" }) {
   const { showToast } = useToast();
   const [step, setStep] = useState("identity");
   const [errors, setErrors] = useState({});
@@ -63,11 +63,17 @@ export function OnboardingStepperForm({ bed, busy, onSubmit }) {
   const [monthlyRentRupees, setMonthlyRentRupees] = useState(
     suggestedRentRupees > 0 ? String(suggestedRentRupees) : ""
   );
-  const [depositAllowed, setDepositAllowed] = useState(true);
   const [collectDeposit, setCollectDeposit] = useState(true);
   const [securityDepositRupees, setSecurityDepositRupees] = useState(
     suggestedRentRupees > 0 ? String(suggestedRentRupees) : ""
   );
+  const [depositCollectedNow, setDepositCollectedNow] = useState(true);
+  const [depositPaymentMode, setDepositPaymentMode] = useState("UPI");
+  const [depositReceivedBy, setDepositReceivedBy] = useState(
+    actorRole === "WARDEN" ? "WARDEN" : "OWNER"
+  );
+  const [depositPaymentRef, setDepositPaymentRef] = useState("");
+  const [depositTerms, setDepositTerms] = useState("");
   const [advanceAdjustedRupees, setAdvanceAdjustedRupees] = useState(
     String((bed?.reservedAdvanceAmount || 0) / 100)
   );
@@ -83,17 +89,16 @@ export function OnboardingStepperForm({ bed, busy, onSubmit }) {
         const s = res?.settings;
         if (!s) return;
         const enabled = s.securityDepositEnabled !== false;
-        setDepositAllowed(enabled);
         if (s.defaultBillingCycleType) setBillingCycleType(s.defaultBillingCycleType);
         if (s.paymentGraceDays !== undefined) setGraceDays(Number(s.paymentGraceDays));
         if (s.fixedBillingDay) setFixedBillingDay(Number(s.fixedBillingDay));
-        if (!enabled) {
+        const months = Number(s.defaultSecurityDepositMonths ?? 1);
+        const rentRupees = (bed?.baseRent || 850000) / 100;
+        if (!enabled || months <= 0) {
           setCollectDeposit(false);
-          setSecurityDepositRupees("0");
+          setSecurityDepositRupees(String(Math.round(rentRupees * Math.max(1, months))));
         } else {
-          const months = Number(s.defaultSecurityDepositMonths ?? 1);
-          const rentRupees = (bed?.baseRent || 850000) / 100;
-          setCollectDeposit(months > 0);
+          setCollectDeposit(true);
           setSecurityDepositRupees(String(Math.round(rentRupees * months)));
         }
       })
@@ -152,7 +157,13 @@ export function OnboardingStepperForm({ bed, busy, onSubmit }) {
       permanentAddress: permanentAddress.trim(),
       joiningDate,
       monthlyRentRupees: Number(monthlyRentRupees),
-      securityDepositRupees: depositAllowed && collectDeposit ? Number(securityDepositRupees) : 0,
+      collectDeposit,
+      securityDepositRupees: collectDeposit ? Number(securityDepositRupees || 0) : 0,
+      depositCollectedNow: collectDeposit ? depositCollectedNow : false,
+      depositPaymentMode,
+      depositReceivedBy: actorRole === "WARDEN" ? "WARDEN" : depositReceivedBy,
+      depositPaymentRef: depositPaymentRef.trim(),
+      depositTerms: collectDeposit ? depositTerms.trim() : "",
       billingCycleType,
       advanceAdjustedRupees: Number(advanceAdjustedRupees || 0),
       initialPaymentStatus,
@@ -416,25 +427,111 @@ export function OnboardingStepperForm({ bed, busy, onSubmit }) {
             );
           })()}
 
-          {!depositAllowed ? (
-            <Alert>
-              <AlertDescription>
-                No-deposit PG policy is active in PG Settings. Security deposit is ₹0 for new onboarding.
-              </AlertDescription>
-            </Alert>
-          ) : (
+          <div className="space-y-3 rounded-2xl border border-border bg-background/60 p-3.5">
             <SwitchField
-              label="Collect Security Deposit"
-              description="Turn off to onboard this resident without a security deposit"
+              label="Collect Security Deposit for This Tenant"
+              description="Tenant-specific — turn on/off regardless of PG default setting"
               checked={collectDeposit}
               onCheckedChange={(checked) => {
                 setCollectDeposit(checked);
-                if (!checked) setSecurityDepositRupees("0");
+                if (checked && (!securityDepositRupees || Number(securityDepositRupees) <= 0)) {
+                  setSecurityDepositRupees(suggestedRentRupees > 0 ? String(suggestedRentRupees) : "");
+                }
               }}
             />
-          )}
+            {collectDeposit ? (
+              <div className="space-y-3 border-t border-border/70 pt-3">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <NumberField
+                    id="ob-dep"
+                    name="securityDepositRupees"
+                    label="Deposit Amount (INR)"
+                    placeholder="e.g., 9000"
+                    min={0}
+                    step={500}
+                    value={securityDepositRupees}
+                    error={errors.securityDepositRupees}
+                    onChange={(e) => {
+                      setErrors((prev) => ({ ...prev, securityDepositRupees: undefined }));
+                      setSecurityDepositRupees(e.target.value);
+                    }}
+                  />
+                  <div className="space-y-1.5">
+                    <span className="block text-xs font-semibold text-foreground">
+                      Deposit Status
+                    </span>
+                    <AppSegmentedControl
+                      ariaLabel="Deposit collection timing"
+                      value={depositCollectedNow ? "NOW" : "LATER"}
+                      onValueChange={(v) => setDepositCollectedNow(v !== "LATER")}
+                      className="w-full"
+                      options={[
+                        { value: "NOW", label: "Received Now" },
+                        { value: "LATER", label: "Collect Later" },
+                      ]}
+                    />
+                  </div>
+                </div>
 
-          <div className="grid gap-3 sm:grid-cols-3">
+                {depositCollectedNow && (
+                  <div className="space-y-3">
+                    <RadioGroupField
+                      label="Deposit Payment Mode"
+                      name="depositPaymentMode"
+                      value={depositPaymentMode}
+                      onValueChange={setDepositPaymentMode}
+                      options={[
+                        { value: "UPI", label: "UPI" },
+                        { value: "CASH", label: "Cash" },
+                        { value: "BANK_TRANSFER", label: "Bank" },
+                      ]}
+                    />
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      {actorRole !== "WARDEN" ? (
+                        <RadioGroupField
+                          label="Received By"
+                          name="depositReceivedBy"
+                          value={depositReceivedBy}
+                          onValueChange={setDepositReceivedBy}
+                          options={[
+                            { value: "OWNER", label: "Owner" },
+                            { value: "WARDEN", label: "Warden" },
+                          ]}
+                        />
+                      ) : (
+                        <div className="rounded-xl border border-border bg-surface px-3 py-2 text-xs text-muted-foreground">
+                          Received By: <strong className="text-foreground">WARDEN</strong>
+                        </div>
+                      )}
+                      <InputField
+                        id="ob-dep-ref"
+                        name="depositPaymentRef"
+                        label="Ref / UTR (optional)"
+                        placeholder="Transaction reference"
+                        value={depositPaymentRef}
+                        onValueChange={setDepositPaymentRef}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <InputField
+                  id="ob-dep-terms"
+                  name="depositTerms"
+                  label="Agreed Refund Terms (optional)"
+                  placeholder="e.g., Full refund after 30-day notice minus dues/damages"
+                  value={depositTerms}
+                  onValueChange={setDepositTerms}
+                />
+              </div>
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                No security deposit will be held for this tenant (₹0).
+              </p>
+            )}
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
             <NumberField
               id="ob-rent"
               name="monthlyRentRupees"
@@ -454,22 +551,6 @@ export function OnboardingStepperForm({ bed, busy, onSubmit }) {
                 setMonthlyRentRupees(e.target.value);
               }}
             />
-            {depositAllowed && collectDeposit && (
-              <NumberField
-                id="ob-dep"
-                name="securityDepositRupees"
-                label="Deposit (INR)"
-                placeholder="e.g., 8500"
-                min={0}
-                step={500}
-                value={securityDepositRupees}
-                error={errors.securityDepositRupees}
-                onChange={(e) => {
-                  setErrors((prev) => ({ ...prev, securityDepositRupees: undefined }));
-                  setSecurityDepositRupees(e.target.value);
-                }}
-              />
-            )}
             <NumberField
               id="ob-adv"
               name="advanceAdjustedRupees"

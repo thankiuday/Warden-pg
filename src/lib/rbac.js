@@ -296,6 +296,14 @@ export function sanitizeUserForActor(targetUser, actor) {
     checkoutDate: targetUser.checkoutDate || null,
     monthlyRent: targetUser.monthlyRent || 0,
     securityDeposit: targetUser.securityDeposit || 0,
+    depositStatus:
+      targetUser.depositStatus ||
+      (Number(targetUser.securityDeposit || 0) > 0 ? "HELD" : "NOT_APPLICABLE"),
+    depositTerms: targetUser.depositTerms || "",
+    depositCollectedAt: targetUser.depositCollectedAt || null,
+    depositPaymentMode: targetUser.depositPaymentMode || "",
+    depositPaymentRef: targetUser.depositPaymentRef || "",
+    depositReceivedBy: targetUser.depositReceivedBy || "",
     billingCycleType: targetUser.billingCycleType || "FIXED_FIRST",
     policeVerificationStatus: targetUser.policeVerificationStatus || "PENDING",
     createdAt: targetUser.createdAt,

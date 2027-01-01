@@ -30,6 +30,7 @@ import {
 
 export default function OwnerSettingsPage() {
   const { showToast } = useToast();
+  const [activeTab, setActiveTab] = useState("policy");
   const [settings, setSettings] = useState(null);
   const [staff, setStaff] = useState([]);
   const [wardens, setWardens] = useState([]);
@@ -129,6 +130,10 @@ export default function OwnerSettingsPage() {
 
   useEffect(() => {
     loadAll();
+    if (typeof window !== "undefined") {
+      const tab = new URLSearchParams(window.location.search).get("tab");
+      if (tab === "policy" || tab === "wardens" || tab === "staff") setActiveTab(tab);
+    }
   }, [loadAll]);
 
   const handleSendTestEmail = async () => {
@@ -295,7 +300,8 @@ export default function OwnerSettingsPage() {
           />
         ) : (
           <AppTabs
-            defaultValue="policy"
+            value={activeTab}
+            onValueChange={(v) => v && setActiveTab(v)}
             tabs={[
               {
                 value: "policy",
@@ -412,12 +418,8 @@ export default function OwnerSettingsPage() {
                               </div>
                               <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
                                 <SwitchField
-                                  label="Security Deposit System"
-                                  description={
-                                    securityDepositEnabled
-                                      ? "Collect deposit during onboarding"
-                                      : "No-deposit PG policy active"
-                                  }
+                                  label="Default: Collect Deposit on Onboarding"
+                                  description="Pre-checks the deposit switch for new tenants — you can still turn it on or off per tenant"
                                   checked={securityDepositEnabled}
                                   onCheckedChange={setSecurityDepositEnabled}
                                 />

@@ -3,13 +3,14 @@
 import { useEffect, useState } from "react";
 import { Alert, AlertDescription } from "@/components/keyframery/alert";
 import { Badge } from "@/components/keyframery/badge";
-import { AlertTriangle, Trash2 } from "lucide-react";
+import { AlertTriangle, ShieldAlert, Trash2 } from "lucide-react";
 import { apiFetch } from "@/components/ui/ApiClient.js";
 import { useToast } from "@/components/ui/ClientProviders.jsx";
 import {
   AppAvatar,
   BottomSheet,
   Button,
+  CheckboxField,
   StatusPill,
   TextareaField,
 } from "@/components/ui/Primitives.jsx";
@@ -17,26 +18,45 @@ import { formatINR } from "@/lib/clientFormat.js";
 
 /**
  * Reusable soft-delete modal for Tenant & Warden accounts (Owner-only).
- * Uses Keyframery Dialog with presentation="auto" (bottom sheet on mobile, centered dialog on desktop).
+ * Instructs the Owner clearly if the tenant has a held Security Deposit, offering a direct
+ * shortcut to Checkout & Deposit Settlement plus a deliberate override checkbox for errors.
  */
-export function SoftDeleteAccountSheet({ account, open, onClose, onDeleted }) {
+export function SoftDeleteAccountSheet({
+  account,
+  open,
+  onClose,
+  onDeleted,
+  onGoToCheckout = null,
+}) {
   const { showToast } = useToast();
   const [reason, setReason] = useState("");
+  const [ackDepositOverride, setAckDepositOverride] = useState(false);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (open) {
       setReason("");
+      setAckDepositOverride(false);
     }
   }, [open, account?._id]);
 
   const isTenant = account?.role === "TENANT";
   const hasBed = Boolean(isTenant && account?.currentBedId);
   const outstandingPaise = Number(account?.outstandingPaise || 0);
+  const depositPaise = isTenant ? Number(account?.securityDeposit || 0) : 0;
+  const depositStatus = account?.depositStatus || (depositPaise > 0 ? "HELD" : "NOT_APPLICABLE");
+  const hasUnsettledDeposit =
+    isTenant &&
+    depositPaise > 0 &&
+    ["HELD", "REFUND_PENDING", "PENDING_COLLECTION"].includes(depositStatus);
 
   const handleConfirm = async (e) => {
     e.preventDefault();
     if (!account?._id) return;
+    if (hasUnsettledDeposit && !ackDepositOverride) {
+      showToast("Please use Checkout to settle the deposit, or confirm the override checkbox.", "error");
+      return;
+    }
     setBusy(true);
     try {
       const res = await apiFetch(`/api/accounts/${account._id}`, {
@@ -87,6 +107,43 @@ export function SoftDeleteAccountSheet({ account, open, onClose, onDeleted }) {
             </div>
           </div>
 
+          {hasUnsettledDeposit && (
+            <div className="space-y-3 rounded-2xl border border-warning/40 bg-warning-soft/70 p-3.5 text-xs">
+              <div className="flex items-start gap-2.5">
+                <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-warning" aria-hidden="true" />
+                <div className="space-y-1">
+                  <p className="font-display text-sm font-bold text-foreground">
+                    Security Deposit Action Required: {formatINR(depositPaise)}
+                  </p>
+                  <p className="leading-relaxed text-foreground/90">
+                    {depositStatus === "PENDING_COLLECTION"
+                      ? `This tenant has a pending security deposit agreement of ${formatINR(depositPaise)}.`
+                      : depositStatus === "REFUND_PENDING"
+                        ? `A refund of ${formatINR(depositPaise)} is still marked pending payout.`
+                        : `This tenant has ${formatINR(depositPaise)} deposited on hold. Pay out or settle this deposit using Checkout before detaching the bed.`}
+                  </p>
+                </div>
+              </div>
+              {onGoToCheckout && hasBed && (
+                <Button
+                  type="button"
+                  onClick={() => {
+                    onClose?.();
+                    onGoToCheckout(account);
+                  }}
+                  className="w-full"
+                >
+                  Go to Checkout &amp; Settle Deposit
+                </Button>
+              )}
+              <CheckboxField
+                checked={ackDepositOverride}
+                onCheckedChange={setAckDepositOverride}
+                label={`I understand ${formatINR(depositPaise)} remains recorded on the Deposit Ledger (use only for duplicate/test entries)`}
+              />
+            </div>
+          )}
+
           <Alert variant="destructive">
             <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
             <AlertDescription className="space-y-1.5 text-xs leading-relaxed">
@@ -102,9 +159,8 @@ export function SoftDeleteAccountSheet({ account, open, onClose, onDeleted }) {
               )}
               {outstandingPaise > 0 && (
                 <p>
-                  <strong>Unpaid dues ({formatINR(outstandingPaise)}):</strong> If you need to
-                  settle a security deposit or refund, consider using <strong>Checkout</strong>{" "}
-                  first.
+                  <strong>Unpaid dues ({formatINR(outstandingPaise)}):</strong> Consider using{" "}
+                  <strong>Checkout</strong> first to settle dues cleanly.
                 </p>
               )}
               <p>
@@ -139,6 +195,7 @@ export function SoftDeleteAccountSheet({ account, open, onClose, onDeleted }) {
               type="submit"
               variant="danger"
               loading={busy}
+              disabled={hasUnsettledDeposit && !ackDepositOverride}
               className="w-full sm:w-auto"
             >
               <Trash2 className="h-4 w-4" aria-hidden="true" />

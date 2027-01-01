@@ -2,6 +2,7 @@
 
 import { z } from "zod";
 import {
+  collectDepositSchema,
   createAnnouncementSchema,
   createBedSchema,
   createClaimSchema,
@@ -14,6 +15,7 @@ import {
   pinSchema,
   recoveryConfirmSchema,
   recoveryRequestSchema,
+  refundDepositSchema,
   reserveBedSchema,
 } from "@/lib/validators.js";
 
@@ -69,6 +71,7 @@ export function validateSchema(schema, input) {
 }
 
 export {
+  collectDepositSchema,
   createAnnouncementSchema,
   createBedSchema,
   createClaimSchema,
@@ -81,5 +84,6 @@ export {
   pinSchema,
   recoveryConfirmSchema,
   recoveryRequestSchema,
+  refundDepositSchema,
   reserveBedSchema,
 };

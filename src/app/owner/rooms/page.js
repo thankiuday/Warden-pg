@@ -12,6 +12,7 @@ import {
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/keyframery/table";
 import { Download, MoreVertical, Trash2 } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader.jsx";
+import { PropertySwitch } from "@/components/layout/PropertySwitch.jsx";
 import { OccupancyManager } from "@/components/features/OccupancyManager.jsx";
 import { SoftDeleteAccountSheet } from "@/components/features/SoftDeleteAccountSheet.jsx";
 import { apiFetch } from "@/components/ui/ApiClient.js";
@@ -49,7 +50,8 @@ export default function OwnerRoomsPage() {
 
   return (
     <>
-      <div className="space-y-6">
+      <div className="space-y-5">
+        <PropertySwitch active="rooms" />
         <PageHeader
           title="Tenants, Rooms & Bed Allocation"
           description="Manage room inventory, bed reservations, tenant onboarding, room shifts, and checkouts."

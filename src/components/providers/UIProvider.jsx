@@ -235,7 +235,7 @@ export function UIProvider({ children }) {
 
         <ToastRegion
           aria-label="Notifications"
-          className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-4 z-[60] m-0 flex w-[calc(100vw-2rem)] max-w-sm flex-col gap-2 lg:bottom-5"
+          className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-4 z-[60] m-0 flex w-[calc(100vw-2rem)] max-w-sm flex-col gap-2 lg:bottom-5 [html[data-wardoo-fab=true]_&]:bottom-[calc(8.75rem+env(safe-area-inset-bottom))] [html[data-wardoo-fab=true]_&]:lg:bottom-[5.5rem]"
         />
       </ToastContext.Provider>
     </Preferences>

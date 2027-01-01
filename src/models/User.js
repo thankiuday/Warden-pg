@@ -4,6 +4,15 @@ export const USER_ROLES = ["OWNER", "WARDEN", "TENANT"];
 export const USER_STATUSES = ["ACTIVE", "RESERVED", "CHECKED_OUT", "SUSPENDED", "INACTIVE", "DELETED"];
 export const POLICE_STATUSES = ["PENDING", "SUBMITTED", "VERIFIED", "REJECTED"];
 export const BILLING_CYCLE_TYPES = ["FIXED_FIRST", "ROLLING_ANNIVERSARY"];
+export const DEPOSIT_STATUSES = [
+  "NOT_APPLICABLE",
+  "PENDING_COLLECTION",
+  "HELD",
+  "REFUND_PENDING",
+  "REFUNDED",
+  "FORFEITED",
+];
+export const DEPOSIT_PAYMENT_MODES = ["UPI", "CASH", "BANK_TRANSFER", ""];
 
 const UserSchema = new mongoose.Schema(
   {
@@ -56,7 +65,17 @@ const UserSchema = new mongoose.Schema(
     joiningDate: { type: Date, default: null },
     checkoutDate: { type: Date, default: null },
     monthlyRent: { type: Number, default: 0, min: 0 }, // integer paise
-    securityDeposit: { type: Number, default: 0, min: 0 }, // integer paise
+    securityDeposit: { type: Number, default: 0, min: 0 }, // integer paise (agreed deposit amount)
+    depositStatus: {
+      type: String,
+      enum: DEPOSIT_STATUSES,
+      default: "NOT_APPLICABLE",
+    },
+    depositTerms: { type: String, trim: true, maxlength: 300, default: "" },
+    depositCollectedAt: { type: Date, default: null },
+    depositPaymentMode: { type: String, enum: DEPOSIT_PAYMENT_MODES, default: "" },
+    depositPaymentRef: { type: String, trim: true, maxlength: 60, default: "" },
+    depositReceivedBy: { type: String, enum: ["OWNER", "WARDEN", ""], default: "" },
     billingCycleType: {
       type: String,
       enum: BILLING_CYCLE_TYPES,

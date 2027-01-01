@@ -21,8 +21,8 @@ import { Progress, ProgressIndicator, ProgressLabel, ProgressTrack, ProgressValu
 import {
   SegmentedControl,
   SegmentedControlItem,
-} from "@/components/keyframery/segmented-control";
-import { Tabs, TabsList, TabsPanel, TabsPanels, TabsTab } from "@/components/keyframery/tabs";
+} from "@ui-sdk/react/segmented-control";
+import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
 import {
   Timeline,
   TimelineConnector,
@@ -36,44 +36,90 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/keyframery
 import { cn } from "@/lib/utils";
 import { Avatar, AvatarFallback, AvatarImage } from "@ui-sdk/react/avatar";
 
-export function AppSegmentedControl({ value, onValueChange, options = [], ariaLabel, className = "" }) {
+export function AppSegmentedControl({
+  value,
+  onValueChange,
+  options = [],
+  ariaLabel,
+  className = "",
+}) {
+  const isFullWidth = /\bw-full\b/.test(className);
   return (
-    <SegmentedControl
-      aria-label={ariaLabel}
-      value={value}
-      onValueChange={onValueChange}
-      className={cn("inline-flex max-w-full flex-wrap sm:flex-nowrap", className)}
+    <div
+      className={cn(
+        "no-scrollbar min-w-0 max-w-full",
+        isFullWidth ? "w-full" : "overflow-x-auto pb-0.5 scroll-px-1"
+      )}
     >
-      {options.map((opt) => (
-        <SegmentedControlItem
-          key={opt.value}
-          value={opt.value}
-          className="min-h-[44px] whitespace-nowrap px-3 text-xs sm:min-h-[38px]"
-        >
-          {opt.label}
-        </SegmentedControlItem>
-      ))}
-    </SegmentedControl>
+      <SegmentedControl
+        aria-label={ariaLabel}
+        value={value}
+        onValueChange={onValueChange}
+        className={cn(
+          "relative items-center gap-1 rounded-xl border border-border/70 bg-muted/80 p-1 shadow-[inset_0_1px_2px_rgba(15,23,42,0.05)] outline-none data-disabled:opacity-60",
+          isFullWidth ? "flex w-full" : "inline-flex w-max min-w-0 flex-nowrap",
+          className
+        )}
+      >
+        {options.map((opt) => (
+          <SegmentedControlItem
+            key={opt.value}
+            value={opt.value}
+            className={cn(
+              "inline-flex min-h-[40px] flex-1 shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-xs font-medium text-muted-foreground outline-none select-none transition-[background-color,color,box-shadow] duration-150 sm:min-h-[36px] sm:px-3",
+              "hover:text-foreground",
+              "aria-checked:bg-surface aria-checked:font-semibold aria-checked:text-foreground aria-checked:shadow-sm aria-checked:ring-1 aria-checked:ring-border/70",
+              "data-[checked]:bg-surface data-[checked]:font-semibold data-[checked]:text-foreground data-[checked]:shadow-sm data-[checked]:ring-1 data-[checked]:ring-border/70",
+              "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-muted",
+              "data-disabled:pointer-events-none data-disabled:opacity-40"
+            )}
+          >
+            {opt.label}
+          </SegmentedControlItem>
+        ))}
+      </SegmentedControl>
+    </div>
   );
 }
 
 export function AppTabs({ value, defaultValue, onValueChange, tabs = [], className = "" }) {
   return (
-    <Tabs value={value} defaultValue={defaultValue} onValueChange={onValueChange} className={cn("min-w-0", className)}>
-      <TabsList className="no-scrollbar flex w-full max-w-full justify-start overflow-x-auto">
+    <Tabs
+      value={value}
+      defaultValue={defaultValue}
+      onValueChange={onValueChange}
+      className={cn("flex min-w-0 flex-col", className)}
+    >
+      <div className="no-scrollbar w-full min-w-0 max-w-full overflow-x-auto pb-0.5 scroll-px-1">
+        <TabsList className="inline-flex min-w-full w-max items-center gap-1 rounded-2xl border border-border/70 bg-muted/80 p-1 shadow-[inset_0_1px_2px_rgba(15,23,42,0.05)] sm:min-w-0 sm:w-fit">
+          {tabs.map((t) => (
+            <TabsTab
+              key={t.value}
+              value={t.value}
+              className={cn(
+                "inline-flex min-h-[42px] flex-1 shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-xs font-medium text-muted-foreground outline-none select-none transition-[background-color,color,box-shadow] duration-150 sm:min-h-[38px] sm:flex-initial sm:px-4 sm:text-[13px]",
+                "hover:text-foreground",
+                "aria-selected:bg-surface aria-selected:font-semibold aria-selected:text-foreground aria-selected:shadow-sm aria-selected:ring-1 aria-selected:ring-border/70",
+                "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-muted",
+                "data-disabled:pointer-events-none data-disabled:opacity-40"
+              )}
+            >
+              {t.label}
+            </TabsTab>
+          ))}
+        </TabsList>
+      </div>
+      <div className="mt-3 min-w-0 flex-1">
         {tabs.map((t) => (
-          <TabsTab key={t.value} value={t.value} className="shrink-0 whitespace-nowrap">
-            {t.label}
-          </TabsTab>
-        ))}
-      </TabsList>
-      <TabsPanels>
-        {tabs.map((t) => (
-          <TabsPanel key={t.value} value={t.value} className="min-w-0 pt-2">
+          <TabsPanel
+            key={t.value}
+            value={t.value}
+            className="min-w-0 pt-1 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+          >
             {t.content}
           </TabsPanel>
         ))}
-      </TabsPanels>
+      </div>
     </Tabs>
   );
 }

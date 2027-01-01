@@ -229,7 +229,7 @@ export default function OwnerDeletedAccountsPage() {
         {/* Main Card */}
         <Card className="space-y-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <Toolbar aria-label="Deleted account filters" className="flex flex-wrap items-center gap-2">
+            <Toolbar aria-label="Deleted account filters" className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
               <AppSegmentedControl
                 ariaLabel="Filter deleted accounts by role"
                 value={roleFilter}

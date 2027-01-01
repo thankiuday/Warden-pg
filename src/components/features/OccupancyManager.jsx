@@ -116,6 +116,8 @@ export function OccupancyManager({ role = "OWNER", onDataChange = null }) {
   const [coPenalty, setCoPenalty] = useState("0");
   const [coUtr, setCoUtr] = useState("");
   const [coNotes, setCoNotes] = useState("");
+  const [coRefundPaidNow, setCoRefundPaidNow] = useState(true);
+  const [coRefundMode, setCoRefundMode] = useState("UPI");
   const [coPreviewLoading, setCoPreviewLoading] = useState(false);
   const [coPreviewError, setCoPreviewError] = useState("");
   const [coBaseData, setCoBaseData] = useState(null);
@@ -199,8 +201,17 @@ export function OccupancyManager({ role = "OWNER", onDataChange = null }) {
     try {
       const stmt = await apiFetch(`/api/tenants/${tenantId}/statement`);
       const dues = splitOpenSubscriptionDues(stmt?.subscriptions || []);
+      const hasReceipt = (stmt?.summary?.depositsCollected || 0) > 0;
+      const heldPaise = hasReceipt
+        ? Number(stmt?.summary?.netDepositBalance || 0)
+        : stmt?.tenant?.depositStatus === "PENDING_COLLECTION"
+          ? 0
+          : Number(stmt?.tenant?.securityDeposit || 0);
       setCoBaseData({
-        securityDepositPaise: Number(stmt?.tenant?.securityDeposit || 0),
+        securityDepositPaise: heldPaise,
+        agreedDepositPaise: Number(stmt?.tenant?.securityDeposit || 0),
+        depositStatus: stmt?.summary?.depositStatus || stmt?.tenant?.depositStatus || "NOT_APPLICABLE",
+        depositTerms: stmt?.tenant?.depositTerms || "",
         outstandingRentPaise: dues.outstandingRentPaise,
         electricityDuesPaise: dues.electricityDuesPaise,
       });
@@ -380,11 +391,17 @@ export function OccupancyManager({ role = "OWNER", onDataChange = null }) {
           advanceAdjustmentRupees: Number(coAdv || 0),
           damagesRupees: Number(coDamages || 0),
           noticePenaltyRupees: Number(coPenalty || 0),
+          refundPaidNow: coRefundPaidNow,
+          refundMode: coRefundMode,
           refundUtr: coUtr.trim(),
           notes: coNotes.trim(),
         },
       });
-      showToast(`Checkout completed. Net Refund: ${formatINR(res.settlement.netRefund)}`);
+      showToast(
+        res.settlement.refundStatus === "PENDING"
+          ? `Checkout completed. Refund of ${formatINR(res.settlement.netRefund)} queued in Deposits.`
+          : `Checkout completed. Net Refund: ${formatINR(res.settlement.netRefund)}`
+      );
       setCheckoutConfirmOpen(false);
       setActionSheet(null);
       setSelectedBed(null);
@@ -474,7 +491,7 @@ export function OccupancyManager({ role = "OWNER", onDataChange = null }) {
             Floor → Room → Bed hierarchy, reservations, onboarding stepper, and settlements
           </p>
         </div>
-        <Toolbar aria-label="Occupancy actions" className="flex items-center gap-2">
+        <Toolbar aria-label="Occupancy actions" className="flex flex-wrap items-center gap-2">
           <AppSegmentedControl
             ariaLabel="Occupancy View"
             value={viewMode}
@@ -541,7 +558,7 @@ export function OccupancyManager({ role = "OWNER", onDataChange = null }) {
           </div>
         </Autocomplete>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           {buildings.length > 1 && (
             <div className="w-full sm:w-48">
               <SelectField
@@ -559,20 +576,18 @@ export function OccupancyManager({ role = "OWNER", onDataChange = null }) {
               />
             </div>
           )}
-          <div className="overflow-x-auto pb-0.5">
-            <AppSegmentedControl
-              ariaLabel="Filter beds by status"
-              value={statusFilter}
-              onValueChange={(v) => setStatusFilter(v || "ALL")}
-              options={[
-                { value: "ALL", label: "ALL" },
-                { value: "VACANT", label: "VACANT" },
-                { value: "OCCUPIED", label: "OCCUPIED" },
-                { value: "RESERVED", label: "RESERVED" },
-                { value: "MAINTENANCE", label: "MAINT" },
-              ]}
-            />
-          </div>
+          <AppSegmentedControl
+            ariaLabel="Filter beds by status"
+            value={statusFilter}
+            onValueChange={(v) => setStatusFilter(v || "ALL")}
+            options={[
+              { value: "ALL", label: "ALL" },
+              { value: "VACANT", label: "VACANT" },
+              { value: "OCCUPIED", label: "OCCUPIED" },
+              { value: "RESERVED", label: "RESERVED" },
+              { value: "MAINTENANCE", label: "MAINT" },
+            ]}
+          />
         </div>
       </div>
 
@@ -1153,6 +1168,7 @@ export function OccupancyManager({ role = "OWNER", onDataChange = null }) {
           <OnboardingStepperForm
             bed={selectedBed}
             busy={busy}
+            actorRole={role}
             onSubmit={handleOnboardSubmit}
           />
         )}
@@ -1228,6 +1244,22 @@ export function OccupancyManager({ role = "OWNER", onDataChange = null }) {
           }}
           className="space-y-3"
         >
+          {coBaseData?.securityDepositPaise > 0 && (
+            <div className="rounded-xl border border-warning/40 bg-warning-soft/70 p-3 text-xs">
+              <p className="font-display text-sm font-bold text-foreground">
+                Refundable Deposit On Hold: {formatINR(coBaseData.securityDepositPaise)}
+              </p>
+              <p className="mt-0.5 leading-relaxed text-foreground/90">
+                Discuss dues and damages with the tenant first, then pay the net refund now or queue it under{" "}
+                <strong>Deposits → Action Needed</strong> before releasing this bed.
+              </p>
+              {coBaseData.depositTerms && (
+                <p className="mt-1 text-[11px] text-muted-foreground">
+                  Agreed terms: {coBaseData.depositTerms}
+                </p>
+              )}
+            </div>
+          )}
           <div className="grid gap-3 sm:grid-cols-2">
             <DatePickerField
               id="co-date"
@@ -1346,17 +1378,58 @@ export function OccupancyManager({ role = "OWNER", onDataChange = null }) {
               </div>
             ) : null}
           </div>
-          <InputField
-            id="co-utr"
-            name="refundUtr"
-            label="Refund UTR / Reference (optional)"
-            value={coUtr}
-            onValueChange={setCoUtr}
-          />
+          {checkoutPreview?.netRefund > 0 && (
+            <div className="space-y-3 rounded-xl border border-border bg-background/60 p-3">
+              <div className="space-y-1.5">
+                <span className="block text-xs font-semibold text-foreground">
+                  Deposit Refund Payout Status
+                </span>
+                <AppSegmentedControl
+                  ariaLabel="Refund payout status"
+                  value={coRefundPaidNow ? "NOW" : "LATER"}
+                  onValueChange={(v) => setCoRefundPaidNow(v !== "LATER")}
+                  className="w-full"
+                  options={[
+                    { value: "NOW", label: "Paid Refund Now" },
+                    { value: "LATER", label: "Pay Later (Queue)" },
+                  ]}
+                />
+              </div>
+              {coRefundPaidNow && (
+                <>
+                  <RadioGroupField
+                    label="Refund Mode"
+                    name="coRefundMode"
+                    value={coRefundMode}
+                    onValueChange={setCoRefundMode}
+                    options={[
+                      { value: "UPI", label: "UPI" },
+                      { value: "CASH", label: "Cash" },
+                      { value: "BANK_TRANSFER", label: "Bank" },
+                    ]}
+                  />
+                  <InputField
+                    id="co-utr"
+                    name="refundUtr"
+                    label="Refund UTR / Reference (optional)"
+                    value={coUtr}
+                    onValueChange={setCoUtr}
+                  />
+                </>
+              )}
+              {!coRefundPaidNow && (
+                <p className="text-[11px] text-warning">
+                  Bed will be released immediately and{" "}
+                  <strong>{formatINR(checkoutPreview.netRefund)}</strong> will appear under{" "}
+                  <strong>Owner → Deposits → Action Needed</strong> until you mark it paid.
+                </p>
+              )}
+            </div>
+          )}
           <InputField
             id="co-notes"
             name="notes"
-            label="Settlement Notes"
+            label="Settlement / Discussion Notes"
             value={coNotes}
             onValueChange={setCoNotes}
           />
@@ -1452,6 +1525,16 @@ export function OccupancyManager({ role = "OWNER", onDataChange = null }) {
         account={deleteTenantTarget}
         open={Boolean(deleteTenantTarget)}
         onClose={() => setDeleteTenantTarget(null)}
+        onGoToCheckout={(acc) => {
+          const matchBed = beds.find((b) => String(b.currentTenant?._id) === String(acc._id));
+          if (matchBed) {
+            setSelectedBed(matchBed);
+            setCoRefundPaidNow(true);
+            setCoRefundMode("UPI");
+            setActionSheet("CHECKOUT");
+            loadCheckoutPreview(acc._id);
+          }
+        }}
         onDeleted={async () => {
           setSelectedBed(null);
           await loadBeds();

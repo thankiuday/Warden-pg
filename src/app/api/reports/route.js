@@ -6,6 +6,7 @@ import { monthKeySchema } from "@/lib/validators.js";
 import { generateMonthlyWorkbookBuffer } from "@/lib/excel.js";
 import { getMonthKey, istDateToUtcEnd, istDateToUtcStart } from "@/lib/ist.js";
 import { calculateWardenCashPosition } from "@/lib/services/wardenCashService.js";
+import { getDepositsOverview } from "@/lib/services/depositService.js";
 import {
   Expense,
   LedgerEntry,
@@ -20,7 +21,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET(request) {
   try {
-    await requireRole(request, ["OWNER"]);
+    const { user: actor } = await requireRole(request, ["OWNER"]);
     const { searchParams } = new URL(request.url);
     const billingMonth = monthKeySchema.parse(searchParams.get("billingMonth") || getMonthKey());
     const format = searchParams.get("format") || "json";
@@ -61,6 +62,7 @@ export async function GET(request) {
       checkouts,
       tickets,
       wardenCash,
+      depositsOverview,
     ] = await Promise.all([
       LedgerEntry.aggregate([
         {
@@ -89,6 +91,7 @@ export async function GET(request) {
         .lean(),
       Ticket.find({ monthKey: billingMonth, ...bFilter }).lean(),
       calculateWardenCashPosition(),
+      getDepositsOverview({ actor, buildingId: buildingId || "ALL" }),
     ]);
 
     const outstandingList = subscriptions
@@ -98,10 +101,8 @@ export async function GET(request) {
       }))
       .filter((s) => s.outstanding > 0);
 
-    const depositLiabilities = depositHolders.reduce(
-      (sum, u) => sum + Number(u.securityDeposit || 0),
-      0
-    );
+    const depositLiabilities = depositsOverview?.summary?.totalHeld ?? 0;
+    const depositHoldersCount = depositsOverview?.summary?.heldCount ?? 0;
 
     const ticketStats = {
       total: tickets.length,
@@ -134,7 +135,7 @@ export async function GET(request) {
       wardenCash,
       occupancy,
       depositLiabilities,
-      depositHoldersCount: depositHolders.length,
+      depositHoldersCount,
       checkouts,
       ticketStats,
     });

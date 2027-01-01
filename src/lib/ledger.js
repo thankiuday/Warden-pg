@@ -141,13 +141,49 @@ export async function buildTenantStatement(tenantId, actor = null) {
     0
   );
 
-  const depositsHeld = ledgerEntries
-    .filter((e) => e.type === "DEPOSIT_RECEIPT" && e.direction === "CREDIT")
+  const depositsCollected = ledgerEntries
+    .filter(
+      (e) =>
+        e.accountBucket === "SECURITY_DEPOSIT" &&
+        e.type === "DEPOSIT_RECEIPT" &&
+        e.direction === "CREDIT"
+    )
     .reduce((sum, e) => sum + e.amount, 0);
 
   const depositsRefunded = ledgerEntries
-    .filter((e) => e.type === "DEPOSIT_REFUND" && e.direction === "DEBIT")
+    .filter(
+      (e) =>
+        e.accountBucket === "SECURITY_DEPOSIT" &&
+        e.type === "DEPOSIT_REFUND" &&
+        e.direction === "DEBIT"
+    )
     .reduce((sum, e) => sum + e.amount, 0);
+
+  const depositsRetained = ledgerEntries
+    .filter(
+      (e) =>
+        e.accountBucket === "SECURITY_DEPOSIT" &&
+        e.type === "ADJUSTMENT" &&
+        e.direction === "DEBIT"
+    )
+    .reduce((sum, e) => sum + e.amount, 0);
+
+  const latestStay = stays?.[0] || null;
+  const checkoutSettlement = latestStay?.checkoutSettlement || null;
+  const refundPendingAmount =
+    tenant.depositStatus === "REFUND_PENDING" && checkoutSettlement?.netRefund > 0
+      ? Number(checkoutSettlement.netRefund)
+      : 0;
+
+  const netDepositBalance = Math.max(0, depositsCollected - depositsRefunded - depositsRetained);
+  const resolvedDepositStatus =
+    tenant.depositStatus && tenant.depositStatus !== "NOT_APPLICABLE"
+      ? tenant.depositStatus
+      : netDepositBalance > 0
+        ? "HELD"
+        : Number(tenant.securityDeposit || 0) > 0 && depositsCollected === 0
+          ? "PENDING_COLLECTION"
+          : "NOT_APPLICABLE";
 
   const pendingClaims = claims.filter((c) => c.status === "PENDING");
   const pendingClaimsAmount = pendingClaims.reduce((sum, c) => sum + Number(c.amountPaid || 0), 0);
@@ -170,6 +206,12 @@ export async function buildTenantStatement(tenantId, actor = null) {
       status: tenant.status,
       monthlyRent: tenant.monthlyRent,
       securityDeposit: tenant.securityDeposit,
+      depositStatus: resolvedDepositStatus,
+      depositTerms: tenant.depositTerms || "",
+      depositCollectedAt: tenant.depositCollectedAt || null,
+      depositPaymentMode: tenant.depositPaymentMode || "",
+      depositPaymentRef: tenant.depositPaymentRef || "",
+      depositReceivedBy: tenant.depositReceivedBy || "",
     },
     summary: {
       openingBalance: 0,
@@ -182,9 +224,14 @@ export async function buildTenantStatement(tenantId, actor = null) {
       pendingClaimsCount: pendingClaims.length,
       pendingClaimsAmount,
       outstandingBalance,
-      depositsHeld,
+      depositsHeld: depositsCollected,
+      depositsCollected,
       depositsRefunded,
-      netDepositBalance: Math.max(0, depositsHeld - depositsRefunded),
+      depositsRetained,
+      refundPendingAmount,
+      netDepositBalance,
+      depositStatus: resolvedDepositStatus,
+      checkoutSettlement,
     },
     subscriptions,
     claims,

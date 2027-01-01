@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Listbox, ListboxItem } from "@ui-sdk/react/listbox";
-import { ArrowUpRight, LifeBuoy, Lock, Plus, RotateCcw } from "lucide-react";
+import { ArrowUpRight, LifeBuoy, Lock, Plus, RotateCcw, Sparkles } from "lucide-react";
+import { useAppShell } from "@/components/layout/AppShell.jsx";
 import { PageHeader } from "@/components/layout/PageHeader.jsx";
 import { apiFetch } from "@/components/ui/ApiClient.js";
 import { useToast } from "@/components/ui/ClientProviders.jsx";
@@ -35,6 +36,7 @@ const CATEGORIES = [
 
 export default function TenantHelpdeskPage() {
   const { showToast } = useToast();
+  const { features, openWardooAi } = useAppShell();
   const [tickets, setTickets] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
@@ -141,10 +143,18 @@ export default function TenantHelpdeskPage() {
           title="Helpdesk"
           description="Raise maintenance, mess, billing, leave notice, or confidential Owner tickets"
           actions={
-            <Button onClick={() => setSheetOpen(true)}>
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              Raise Complaint
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              {features?.wardooAiEnabled && (
+                <Button variant="secondary" onClick={openWardooAi}>
+                  <Sparkles className="h-4 w-4 text-primary" aria-hidden="true" />
+                  Ask Wardoo AI
+                </Button>
+              )}
+              <Button onClick={() => setSheetOpen(true)}>
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                Raise Complaint
+              </Button>
+            </div>
           }
         />
 

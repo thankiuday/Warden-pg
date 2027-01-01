@@ -190,9 +190,14 @@ export default function TenantProfilePage() {
                 </div>
                 <div>
                   <span className="text-muted-foreground">Security Deposit</span>
-                  <p className="tabular-nums font-bold text-foreground">
-                    {formatINR(user.securityDeposit)}
-                  </p>
+                  <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                    <p className="tabular-nums font-bold text-foreground">
+                      {formatINR(user.securityDeposit)}
+                    </p>
+                    {user.depositStatus && user.depositStatus !== "NOT_APPLICABLE" && (
+                      <StatusPill status={user.depositStatus} />
+                    )}
+                  </div>
                 </div>
                 <div>
                   <span className="text-muted-foreground">Joined</span>
@@ -315,7 +320,7 @@ export default function TenantProfilePage() {
               </form>
             </Card>
 
-            <Card>
+            <Card id="security-pin" className="scroll-mt-20">
               <form onSubmit={handleChangePin} className="space-y-4">
                 <div className="flex items-center gap-2 text-sm font-bold text-foreground">
                   <KeyRound className="h-4 w-4 text-primary" aria-hidden="true" />

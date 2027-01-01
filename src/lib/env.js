@@ -54,5 +54,16 @@ export function getEnv() {
       apiSecret: process.env.CLOUDINARY_API_SECRET || "",
       baseFolder: process.env.CLOUDINARY_BASE_FOLDER || "warden-pg",
     },
+    assistant: {
+      enabled: String(process.env.ASSISTANT_ENABLED || "").toLowerCase() === "true",
+      apiKey: process.env.OPENROUTER_API_KEY || "",
+      model: process.env.OPENROUTER_MODEL || "",
+      fallbackModels: process.env.OPENROUTER_FALLBACK_MODELS || "",
+      autoFreeModels: process.env.ASSISTANT_AUTO_FREE_MODELS,
+      baseUrl: process.env.OPENROUTER_BASE_URL || "https://openrouter.ai/api/v1",
+      maxTokens: Number(process.env.OPENROUTER_MAX_TOKENS || 800),
+      dailyLimit: Number(process.env.ASSISTANT_DAILY_LIMIT || 50),
+      timeoutMs: Number(process.env.ASSISTANT_TIMEOUT_MS || 25000),
+    },
   };
 }

@@ -115,6 +115,86 @@ export default function TenantStatementPage() {
               </Card>
             </div>
 
+            {(statement.tenant?.securityDeposit > 0 ||
+              statement.summary?.depositsCollected > 0 ||
+              statement.summary?.depositsRefunded > 0) && (
+              <Card
+                id="deposit"
+                className="scroll-mt-20 space-y-3 border-success/25 bg-success-soft/20"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="font-display text-sm font-bold text-foreground">
+                      Security Deposit Summary (Separate Fund)
+                    </h2>
+                    <p className="text-xs text-muted-foreground">
+                      Tracked separately from monthly rent and refundable per agreed terms on checkout.
+                    </p>
+                  </div>
+                  <StatusPill status={statement.summary.depositStatus || statement.tenant.depositStatus} />
+                </div>
+                <div className="grid grid-cols-2 gap-2.5 text-xs sm:grid-cols-4">
+                  <div className="rounded-xl bg-surface p-3 ring-1 ring-border/70">
+                    <span className="text-muted-foreground">Agreed Deposit</span>
+                    <p className="tabular-nums mt-0.5 text-sm font-bold text-foreground">
+                      {formatINR(statement.tenant.securityDeposit || 0)}
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-surface p-3 ring-1 ring-border/70">
+                    <span className="text-muted-foreground">Currently Held</span>
+                    <p className="tabular-nums mt-0.5 text-sm font-bold text-success">
+                      {formatINR(statement.summary.netDepositBalance || 0)}
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-surface p-3 ring-1 ring-border/70">
+                    <span className="text-muted-foreground">Refunded</span>
+                    <p className="tabular-nums mt-0.5 text-sm font-bold text-info">
+                      {formatINR(statement.summary.depositsRefunded || 0)}
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-surface p-3 ring-1 ring-border/70">
+                    <span className="text-muted-foreground">Deductions Retained</span>
+                    <p className="tabular-nums mt-0.5 text-sm font-bold text-foreground">
+                      {formatINR(statement.summary.depositsRetained || 0)}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                  {statement.tenant.depositCollectedAt && (
+                    <span className="tabular-nums">
+                      Collected: <strong className="text-foreground">{formatDateDDMMMYYYY(statement.tenant.depositCollectedAt)}</strong>
+                    </span>
+                  )}
+                  {statement.tenant.depositPaymentMode && (
+                    <span>
+                      Mode: <strong className="text-foreground">{statement.tenant.depositPaymentMode}</strong>
+                      {statement.tenant.depositReceivedBy ? ` (by ${statement.tenant.depositReceivedBy})` : ""}
+                    </span>
+                  )}
+                  {statement.tenant.depositPaymentRef && (
+                    <span className="tabular-nums">
+                      Ref: <strong className="text-foreground">{statement.tenant.depositPaymentRef}</strong>
+                    </span>
+                  )}
+                </div>
+                {statement.tenant.depositTerms && (
+                  <p className="rounded-xl bg-surface/80 px-3 py-2 text-xs text-muted-foreground ring-1 ring-border/60">
+                    <strong className="text-foreground">Agreed Refund Terms:</strong>{" "}
+                    {statement.tenant.depositTerms}
+                  </p>
+                )}
+                {statement.summary.refundPendingAmount > 0 && (
+                  <p className="rounded-xl bg-warning-soft px-3 py-2 text-xs font-medium text-warning">
+                    Checkout refund of{" "}
+                    <strong className="tabular-nums">
+                      {formatINR(statement.summary.refundPendingAmount)}
+                    </strong>{" "}
+                    is pending payout from the Property Owner.
+                  </p>
+                )}
+              </Card>
+            )}
+
             <Card className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="font-display text-sm font-bold text-foreground">
@@ -125,22 +205,20 @@ export default function TenantStatementPage() {
                 </span>
               </div>
 
-              <div className="no-scrollbar overflow-x-auto pb-0.5">
-                <AppSegmentedControl
-                  ariaLabel="Filter ledger entries"
-                  value={typeFilter}
-                  onValueChange={(v) => {
-                    setTypeFilter(v || "ALL");
-                    setPage(1);
-                  }}
-                  options={[
-                    { value: "ALL", label: "All" },
-                    { value: "RENT_COLLECTION", label: "Rent Paid" },
-                    { value: "DEPOSIT", label: "Deposits" },
-                    { value: "ADJUSTMENT", label: "Adjustments" },
-                  ]}
-                />
-              </div>
+              <AppSegmentedControl
+                ariaLabel="Filter ledger entries"
+                value={typeFilter}
+                onValueChange={(v) => {
+                  setTypeFilter(v || "ALL");
+                  setPage(1);
+                }}
+                options={[
+                  { value: "ALL", label: "All" },
+                  { value: "RENT_COLLECTION", label: "Rent Paid" },
+                  { value: "DEPOSIT", label: "Deposits" },
+                  { value: "ADJUSTMENT", label: "Adjustments" },
+                ]}
+              />
 
               <Separator className="h-px bg-border" />
 
