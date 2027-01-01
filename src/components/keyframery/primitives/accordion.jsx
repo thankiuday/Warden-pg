@@ -1,0 +1,28 @@
+"use client";
+import { AccordionPanel as AccordionPanelPart } from "@ui-sdk/react/accordion";
+import { cn } from "@/lib/utils";
+function withClass(base, className) {
+  return typeof className === "function" ? (state) => cn(base, className(state)) : cn(base, className);
+}
+export * from "@ui-sdk/react/accordion";
+function AccordionPanel({ className, ...props }) {
+  return <AccordionPanelPart
+    className={withClass(
+      cn(
+        "h-(--accordion-panel-height) overflow-hidden",
+        "transition-[height] duration-[calc(380ms*var(--kf-speed,1))] ease-house",
+        "data-starting-style:h-0 data-ending-style:h-0 data-ending-style:duration-[calc(260ms*var(--kf-speed,1))]",
+        "*:transition-[opacity,translate,filter] *:duration-[calc(420ms*var(--kf-speed,1)*var(--kf-flourish,1))] *:ease-spring",
+        "*:[transition-delay:calc(((min(sibling-index(),10)-1)*calc(32ms*var(--kf-speed,1))+calc(40ms*var(--kf-speed,1)))*var(--kf-flourish,1))]",
+        "data-starting-style:*:translate-y-[calc(0.5rem*var(--kf-flourish,1))] data-starting-style:*:opacity-0 data-starting-style:*:blur-[calc(4px*var(--kf-flourish,1))] data-starting-style:*:transition-none",
+        "data-ending-style:*:opacity-0 data-ending-style:*:blur-[calc(4px*var(--kf-flourish,1))] data-ending-style:*:duration-[calc(150ms*var(--kf-speed,1))] data-ending-style:*:ease-house data-ending-style:*:[transition-delay:0ms]",
+        "motion-reduce:transition-none! motion-reduce:*:transition-none"
+      ),
+      className
+    )}
+    {...props}
+  />;
+}
+export {
+  AccordionPanel
+};

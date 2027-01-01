@@ -1,0 +1,48 @@
+{
+  "name": "warden-pg",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Production-grade India-first Paying Guest (PG) Accommodation Management PWA",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "worker": "node --env-file-if-exists=.env --env-file-if-exists=.env.local worker/index.js",
+    "lint": "next lint",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "seed": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/seed.js",
+    "migrate:buildings": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/migrate-buildings.js",
+    "restore-backup": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/restore-backup.js"
+  },
+  "dependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "@ui-sdk/core": "^0.1.0-beta.26",
+    "@ui-sdk/react": "^0.1.0-beta.26",
+    "cloudinary": "^2.6.0",
+    "clsx": "^2.1.1",
+    "cn": "^0.5.2",
+    "exceljs": "^4.4.0",
+    "jose": "^6.0.10",
+    "lucide-react": "^0.511.0",
+    "mongoose": "^8.14.1",
+    "next": "^15.3.2",
+    "node-cron": "^3.0.3",
+    "nodemailer": "^6.10.1",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "sharp": "^0.34.1",
+    "tailwind-merge": "^3.7.3",
+    "zod": "^3.24.4"
+  },
+  "devDependencies": {
+    "autoprefixer": "^10.4.21",
+    "eslint": "^9.26.0",
+    "eslint-config-next": "^15.3.2",
+    "mongodb-memory-server": "^10.1.4",
+    "postcss": "^8.5.3",
+    "tailwindcss": "^4.3.5",
+    "vitest": "^3.1.3"
+  }
+}

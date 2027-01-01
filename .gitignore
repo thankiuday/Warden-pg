@@ -1,0 +1,30 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Next.js
+.next/
+out/
+build/
+
+# Environment & local secrets
+.env
+.env*.local
+passwords.md
+
+# Logs & runtime
+logs/
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+
+# Local AI agent skills
+.agents/
+
+# Local temporary uploads / backups if ever created inside workspace during dev
+tmp/
+uploads/
+backups/
+coverage/

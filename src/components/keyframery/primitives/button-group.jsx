@@ -1,0 +1,62 @@
+"use client";
+import { createParts } from "@ui-sdk/react/primitive";
+import { Separator as SeparatorPart } from "@ui-sdk/react/separator";
+import { buttonGroup } from "@/components/keyframery/core/button-group-core";
+import { cn } from "@/lib/utils";
+function withClass(base, className) {
+  return typeof className === "function" ? (state) => cn(base, className(state)) : cn(base, className);
+}
+const { Root: ButtonGroupRoot, Text: ButtonGroupTextPart } = createParts(buttonGroup, { root: "div", text: "div" });
+function ButtonGroup({ className, ...props }) {
+  return <ButtonGroupRoot
+    className={withClass(
+      cn(
+        "relative isolate",
+        "after:pointer-events-none after:absolute after:z-20 after:content-['']",
+        "after:top-(--highlight-top,0) after:left-(--highlight-left,0) after:h-(--highlight-height,0) after:w-(--highlight-width,0) after:rounded-(--highlight-radius,0)",
+        "after:bg-[color-mix(in_oklch,currentColor_9%,transparent)] after:opacity-0 after:scale-[calc(1-0.06*var(--kf-flourish,1))]",
+        "after:[transition:opacity_calc(160ms*var(--kf-speed,1))_var(--ease-house),scale_calc(220ms*var(--kf-speed,1))_var(--ease-house)]",
+        "data-highlighted:after:opacity-100 data-highlighted:after:scale-100",
+        "data-gliding:after:[transition:left_calc(380ms*var(--kf-speed,1))_var(--ease-spring),top_calc(380ms*var(--kf-speed,1))_var(--ease-spring),width_calc(380ms*var(--kf-speed,1))_var(--ease-spring),height_calc(380ms*var(--kf-speed,1))_var(--ease-spring),border-radius_calc(380ms*var(--kf-speed,1))_var(--ease-spring),opacity_calc(160ms*var(--kf-speed,1))_var(--ease-house),scale_calc(220ms*var(--kf-speed,1))_var(--ease-house)]",
+        "motion-reduce:after:[transition:opacity_calc(160ms*var(--kf-speed,1))_var(--ease-house)]! motion-reduce:after:scale-100"
+      ),
+      className
+    )}
+    {...props}
+  />;
+}
+function ButtonGroupText({ className, ...props }) {
+  return <ButtonGroupTextPart className={withClass("relative", className)} {...props} />;
+}
+const separatorKeyframes = "@keyframes kf-button-group-sep-y{from{scale:1 0}}@keyframes kf-button-group-sep-x{from{scale:0 1}}";
+function ButtonGroupSeparator({
+  className,
+  orientation = "vertical",
+  decorative = true,
+  ...props
+}) {
+  return <>
+      <style href="kf-button-group-sep" precedence="default">
+        {separatorKeyframes}
+      </style>
+      <SeparatorPart
+    orientation={orientation}
+    decorative={decorative}
+    className={withClass(
+      cn(
+        "relative z-10 shrink-0 self-stretch",
+        "data-[orientation=vertical]:animate-[kf-button-group-sep-y_calc(420ms*var(--kf-speed,1)*var(--kf-flourish,1))_var(--ease-spring)_both]",
+        "data-[orientation=horizontal]:animate-[kf-button-group-sep-x_calc(420ms*var(--kf-speed,1)*var(--kf-flourish,1))_var(--ease-spring)_both]",
+        "motion-reduce:animate-none!"
+      ),
+      className
+    )}
+    {...props}
+  />
+    </>;
+}
+export {
+  ButtonGroup,
+  ButtonGroupSeparator,
+  ButtonGroupText
+};

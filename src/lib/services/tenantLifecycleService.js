@@ -1,0 +1,832 @@
+import {
+  Building,
+  RoomBed,
+  Session,
+  Subscription,
+  TenantStay,
+  User,
+} from "../../models/index.js";
+import { AppError } from "../apiResponse.js";
+import { encryptSensitive, hashSecret, maskKycNumber } from "../auth.js";
+import {
+  calculateInitialBillingCycle,
+  calculateRoomShiftRentDifference,
+  evaluateSubscriptionStatus,
+  getOutstandingPaise,
+} from "../billing.js";
+import { getIstCalendarParts, parseIstDateString } from "../ist.js";
+import { createLedgerEntry, generateTxRef } from "../ledger.js";
+import { formatINR, rupeesToPaise } from "../money.js";
+import { recordAuditLog } from "../audit.js";
+import { enqueueEmailOutbox } from "../mailer.js";
+import { getEnv } from "../env.js";
+import { assertCanAccessBuilding, buildBuildingScopeFilter } from "../rbac.js";
+import { getOrCreatePgSettings } from "./settingsService.js";
+import { notifyUser } from "./notificationService.js";
+import {
+  calculateCheckoutSettlement,
+  splitOpenSubscriptionDues,
+} from "../checkoutCalc.js";
+
+export { calculateCheckoutSettlement };
+
+/**
+ * Atomically reserve a VACANT bed for a prospective tenant.
+ */
+export async function reserveBed({
+  actor,
+  bedId,
+  reservedForName,
+  reservedForPhone,
+  advanceAmountRupees = 0,
+  expectedCheckInDate,
+  reservationNotes = "",
+  request = null,
+}) {
+  const checkInUtc = parseIstDateString(expectedCheckInDate);
+  const advancePaise = rupeesToPaise(advanceAmountRupees);
+  // Default reservation expiry: 2 days after expected check-in EOD
+  const reservationExpiresAt = new Date(checkInUtc.getTime() + 3 * 24 * 60 * 60 * 1000);
+
+  const preBed = await RoomBed.findById(bedId).select("buildingId status currentTenantId").lean();
+  if (!preBed) {
+    throw new AppError("Bed not found.", 404, "NOT_FOUND");
+  }
+  assertCanAccessBuilding(actor, preBed.buildingId);
+
+  const bed = await RoomBed.findOneAndUpdate(
+    { _id: bedId, status: "VACANT", currentTenantId: null },
+    {
+      $set: {
+        status: "RESERVED",
+        reservedForName,
+        reservedForPhone,
+        reservedAdvanceAmount: advancePaise,
+        reservedAt: new Date(),
+        expectedCheckInDate: checkInUtc,
+        reservationExpiresAt,
+        reservationNotes,
+      },
+    },
+    { new: true }
+  );
+
+  if (!bed) {
+    throw new AppError(
+      "This bed is no longer vacant or is already reserved/occupied.",
+      409,
+      "BED_CONFLICT"
+    );
+  }
+
+  if (advancePaise > 0) {
+    await createLedgerEntry({
+      type: "ADVANCE_RECEIPT",
+      amount: advancePaise,
+      direction: "CREDIT",
+      accountBucket: "SECURITY_DEPOSIT",
+      billingMonth: getIstCalendarParts(new Date()).monthKey,
+      createdBy: actor._id,
+      verifiedBy: actor._id,
+      description: `Bed reservation advance for ${reservedForName} (${reservedForPhone}) - Room ${bed.roomNumber} Bed ${bed.bedNumber}`,
+    });
+  }
+
+  await recordAuditLog({
+    actor,
+    action: "BED_RESERVED",
+    entityType: "RoomBed",
+    entityId: bed._id,
+    summary: `Reserved Room ${bed.roomNumber} Bed ${bed.bedNumber} for ${reservedForName}`,
+    metadata: { advancePaise, expectedCheckInDate },
+    request,
+  });
+
+  return bed;
+}
+
+/**
+ * Cancel or expire a bed reservation atomically.
+ */
+export async function cancelBedReservation({ actor, bedId, reason = "Cancelled", request = null }) {
+  const preBed = await RoomBed.findById(bedId).select("buildingId status").lean();
+  if (!preBed) {
+    throw new AppError("Reservation not found or bed is not reserved.", 404, "NOT_FOUND");
+  }
+  assertCanAccessBuilding(actor, preBed.buildingId);
+
+  const bed = await RoomBed.findOneAndUpdate(
+    { _id: bedId, status: "RESERVED", currentTenantId: null },
+    {
+      $set: {
+        status: "VACANT",
+        reservedForName: "",
+        reservedForPhone: "",
+        reservedAdvanceAmount: 0,
+        reservedAt: null,
+        expectedCheckInDate: null,
+        reservationExpiresAt: null,
+        reservationNotes: "",
+      },
+    },
+    { new: true }
+  );
+
+  if (!bed) {
+    throw new AppError("Reservation not found or bed is not reserved.", 404, "NOT_FOUND");
+  }
+
+  await recordAuditLog({
+    actor,
+    action: "RESERVATION_CANCELLED",
+    entityType: "RoomBed",
+    entityId: bed._id,
+    summary: `Cancelled reservation on Room ${bed.roomNumber} Bed ${bed.bedNumber}: ${reason}`,
+    request,
+  });
+
+  return bed;
+}
+
+/**
+ * Complete tenant onboarding:
+ * 1. Atomically allocate VACANT or RESERVED bed.
+ * 2. Create User account with hashed 4-digit PIN & encrypted KYC ID.
+ * 3. Create initial TenantStay.
+ * 4. Generate initial pro-rata or full Subscription.
+ * 5. Record security deposit & advance adjustment in immutable Ledger.
+ */
+export async function onboardTenant({ actor, data, kycFileMeta = null, request = null }) {
+  const settings = await getOrCreatePgSettings();
+  const existingPhone = await User.findOne({ phone: data.phone }).lean();
+  if (existingPhone) {
+    if (existingPhone.isDeleted) {
+      throw new AppError(
+        "This mobile number belongs to an account in Deleted Accounts. Recover or permanently delete it first.",
+        409,
+        "DUPLICATE_PHONE_DELETED"
+      );
+    }
+    throw new AppError("A user with this mobile number already exists.", 409, "DUPLICATE_PHONE");
+  }
+
+  const joiningDateUtc = parseIstDateString(data.joiningDate);
+  const monthlyRentPaise = rupeesToPaise(data.monthlyRentRupees);
+  const depositAllowed = settings.securityDepositEnabled !== false;
+  const securityDepositPaise = depositAllowed ? rupeesToPaise(data.securityDepositRupees) : 0;
+  let advanceAdjustedPaise = rupeesToPaise(data.advanceAdjustedRupees || 0);
+
+  const preBed = await RoomBed.findById(data.bedId)
+    .select("buildingId status currentTenantId reservedAdvanceAmount")
+    .lean();
+  if (!preBed) {
+    throw new AppError("Selected bed not found.", 404, "NOT_FOUND");
+  }
+  assertCanAccessBuilding(actor, preBed.buildingId);
+
+  if (preBed.status !== "RESERVED" && advanceAdjustedPaise > 0) {
+    throw new AppError(
+      "Advance adjustment is only allowed when onboarding onto a reserved bed.",
+      400,
+      "INVALID_ADVANCE_ADJUSTMENT"
+    );
+  }
+  if (
+    preBed.status === "RESERVED" &&
+    advanceAdjustedPaise > Number(preBed.reservedAdvanceAmount || 0)
+  ) {
+    throw new AppError(
+      `Advance adjustment (${formatINR(advanceAdjustedPaise)}) cannot exceed the reservation advance (${formatINR(preBed.reservedAdvanceAmount || 0)}).`,
+      400,
+      "INVALID_ADVANCE_ADJUSTMENT"
+    );
+  }
+
+  if (
+    actor.role === "WARDEN" &&
+    (data.initialPaymentStatus === "PAID" || data.initialPaymentStatus === "PARTIAL") &&
+    data.initialPaymentReceivedBy !== "WARDEN"
+  ) {
+    throw new AppError(
+      "Wardens can only mark initial rent as received by Warden. Payments to Owner require Owner verification.",
+      403,
+      "FORBIDDEN_OWNER_CLAIM"
+    );
+  }
+
+  // Step 1: Atomically lock bed before creating user
+  const bed = await RoomBed.findOneAndUpdate(
+    {
+      _id: data.bedId,
+      status: { $in: ["VACANT", "RESERVED"] },
+      currentTenantId: null,
+    },
+    {
+      $set: {
+        status: "OCCUPIED",
+      },
+    },
+    { new: true }
+  );
+
+  if (!bed) {
+    throw new AppError(
+      "Selected bed is not available for allocation.",
+      409,
+      "BED_CONFLICT"
+    );
+  }
+
+  let createdUser = null;
+  let createdStay = null;
+  let createdSub = null;
+
+  try {
+    const pinHash = hashSecret(data.pin);
+    const kycIdEncrypted = data.kycIdNumber ? encryptSensitive(data.kycIdNumber) : "";
+    const kycIdMasked = data.kycIdNumber ? maskKycNumber(data.kycIdNumber) : "";
+
+    const parentBuilding = bed.buildingId
+      ? await Building.findById(bed.buildingId).select("name").lean()
+      : null;
+    const buildingName = parentBuilding?.name || "";
+
+    createdUser = await User.create({
+      name: data.name,
+      phone: data.phone,
+      email: data.email || "",
+      pinHash,
+      role: "TENANT",
+      status: "ACTIVE",
+      occupation: data.occupation || "",
+      guardianName: data.guardianName,
+      guardianPhone: data.guardianPhone,
+      permanentAddress: data.permanentAddress,
+      kycIdEncrypted,
+      kycIdMasked,
+      kycLocalPath: kycFileMeta?.relativePath || "",
+      policeVerificationStatus: data.policeVerificationStatus || "PENDING",
+      currentBuildingId: bed.buildingId || null,
+      buildingName,
+      currentRoomId: bed.roomId || null,
+      roomNumber: bed.roomNumber,
+      bedNumber: bed.bedNumber,
+      currentBedId: bed._id,
+      joiningDate: joiningDateUtc,
+      monthlyRent: monthlyRentPaise,
+      securityDeposit: securityDepositPaise,
+      billingCycleType: data.billingCycleType || settings.defaultBillingCycleType,
+    });
+
+    if (kycFileMeta) {
+      createdUser.kycDocUrl = `/api/files/kyc/${createdUser._id}`;
+      await createdUser.save();
+    }
+
+    // Link bed to tenant & clear reservation metadata
+    await RoomBed.updateOne(
+      { _id: bed._id },
+      {
+        $set: {
+          currentTenantId: createdUser._id,
+          reservedForName: "",
+          reservedForPhone: "",
+          reservedAdvanceAmount: 0,
+          reservedAt: null,
+          expectedCheckInDate: null,
+          reservationExpiresAt: null,
+          reservationNotes: "",
+        },
+      }
+    );
+
+    createdStay = await TenantStay.create({
+      tenantId: createdUser._id,
+      buildingId: bed.buildingId || null,
+      buildingName,
+      roomId: bed.roomId || null,
+      roomBedId: bed._id,
+      floor: bed.floor,
+      roomNumber: bed.roomNumber,
+      bedNumber: bed.bedNumber,
+      checkInDate: joiningDateUtc,
+      status: "ACTIVE",
+      monthlyRent: monthlyRentPaise,
+      securityDeposit: securityDepositPaise,
+      billingCycleType: createdUser.billingCycleType,
+    });
+
+    const cycle = calculateInitialBillingCycle({
+      joiningDate: joiningDateUtc,
+      monthlyRentPaise,
+      billingCycleType: createdUser.billingCycleType,
+      fixedBillingDay: settings.fixedBillingDay,
+      graceDays: Number(settings.paymentGraceDays ?? 5),
+    });
+
+    const adjustments = advanceAdjustedPaise > 0 ? -advanceAdjustedPaise : 0;
+    const totalAmount = Math.max(0, cycle.baseRent + adjustments);
+
+    createdSub = await Subscription.create({
+      tenantId: createdUser._id,
+      stayId: createdStay._id,
+      buildingId: bed.buildingId || null,
+      buildingName,
+      roomId: bed.roomId || null,
+      roomNumber: bed.roomNumber,
+      bedNumber: bed.bedNumber,
+      billingMonth: cycle.billingMonth,
+      cycleStart: cycle.cycleStart,
+      cycleEnd: cycle.cycleEnd,
+      dueDate: cycle.dueDate,
+      baseRent: cycle.baseRent,
+      proRataDays: cycle.proRataDays,
+      totalCycleDays: cycle.totalCycleDays,
+      isProRata: cycle.isProRata,
+      proRataBreakdown: cycle.proRataBreakdown,
+      adjustments,
+      totalAmount,
+      paidAmount: 0,
+      status: totalAmount === 0 ? "CLOSED" : "ACTIVE",
+    });
+
+    // Re-evaluate immediate OVERDUE/EXPIRING_SOON if backdated joining date
+    const evalRes = evaluateSubscriptionStatus(
+      createdSub,
+      new Date(),
+      settings.reminderDaysBeforeDue
+    );
+    if (evalRes.status !== createdSub.status) {
+      createdSub.status = evalRes.status;
+      await createdSub.save();
+    }
+
+    if (securityDepositPaise > 0) {
+      await createLedgerEntry({
+        type: "DEPOSIT_RECEIPT",
+        amount: securityDepositPaise,
+        direction: "CREDIT",
+        accountBucket: "SECURITY_DEPOSIT",
+        tenantId: createdUser._id,
+        billingMonth: cycle.billingMonth,
+        createdBy: actor._id,
+        verifiedBy: actor._id,
+        description: `Security deposit received for ${createdUser.name} (Room ${bed.roomNumber} Bed ${bed.bedNumber})`,
+      });
+    }
+
+    if (advanceAdjustedPaise > 0) {
+      await createLedgerEntry({
+        type: "ADVANCE_ADJUSTMENT",
+        amount: advanceAdjustedPaise,
+        direction: "DEBIT",
+        accountBucket: "SECURITY_DEPOSIT",
+        tenantId: createdUser._id,
+        subscriptionId: createdSub._id,
+        billingMonth: cycle.billingMonth,
+        createdBy: actor._id,
+        verifiedBy: actor._id,
+        description: `Reservation advance adjusted against initial rent for ${createdUser.name}`,
+      });
+    }
+
+    // Record initial rent payment if Owner/Warden marked it PAID or PARTIAL during onboarding
+    const initialPaymentStatus = data.initialPaymentStatus || "UNPAID";
+    let initialPaidPaise = 0;
+    if (totalAmount > 0 && (initialPaymentStatus === "PAID" || initialPaymentStatus === "PARTIAL")) {
+      if (initialPaymentStatus === "PAID") {
+        initialPaidPaise = totalAmount;
+      } else {
+        const rawAmt = Number(data.initialPaymentAmountRupees || 0);
+        initialPaidPaise = Math.min(totalAmount, Math.max(0, rupeesToPaise(rawAmt)));
+      }
+
+      if (initialPaidPaise > 0) {
+        createdSub.paidAmount = initialPaidPaise;
+        const afterEval = evaluateSubscriptionStatus(
+          createdSub,
+          new Date(),
+          settings.reminderDaysBeforeDue
+        );
+        createdSub.totalAmount = afterEval.totalAmount;
+        createdSub.status = afterEval.status;
+        await createdSub.save();
+
+        const mode = data.initialPaymentMode === "CASH" ? "CASH" : "UPI";
+        const receivedBy = data.initialPaymentReceivedBy === "WARDEN" ? "WARDEN" : "OWNER";
+        // Only money actually received by Warden enters WARDEN_CASH; Owner cash/UPI enters OWNER_UPI.
+        const accountBucket = receivedBy === "WARDEN" ? "WARDEN_CASH" : "OWNER_UPI";
+        const utrNote = data.initialPaymentUtr ? ` · UTR: ${data.initialPaymentUtr}` : "";
+
+        await createLedgerEntry({
+          type: "RENT_COLLECTION",
+          amount: initialPaidPaise,
+          direction: "CREDIT",
+          accountBucket,
+          tenantId: createdUser._id,
+          staffId: receivedBy === "WARDEN" ? actor._id : null,
+          subscriptionId: createdSub._id,
+          billingMonth: cycle.billingMonth,
+          createdBy: actor._id,
+          verifiedBy: actor._id,
+          description: `Initial rent received during onboarding (${mode}, ${receivedBy}${utrNote}) for ${createdUser.name}`,
+        });
+      }
+    }
+
+    const remainingInitialDue = Math.max(0, totalAmount - initialPaidPaise);
+
+    await notifyUser({
+      userId: createdUser._id,
+      title: `Welcome to ${settings.pgName}`,
+      message:
+        remainingInitialDue > 0
+          ? `Room ${bed.roomNumber}, Bed ${bed.bedNumber} is active. Rent due: ${formatINR(remainingInitialDue)}. Please pay in Payments.`
+          : `Room ${bed.roomNumber}, Bed ${bed.bedNumber} is active. First month rent is paid — thank you!`,
+      category: "ROOM",
+      relatedEntityType: "Subscription",
+      relatedEntityId: createdSub._id,
+      actionUrl: "/tenant/payments",
+    });
+
+    if (createdUser.email && settings.emailNotificationsEnabled) {
+      await enqueueEmailOutbox({
+        recipientUserId: createdUser._id,
+        recipientEmail: createdUser.email,
+        template: "WELCOME_TENANT",
+        subject: `Welcome to ${settings.pgName} — Room ${bed.roomNumber}`,
+        payload: {
+          pgName: settings.pgName,
+          tenantName: createdUser.name,
+          roomNumber: bed.roomNumber,
+          bedNumber: bed.bedNumber,
+          rentFormatted: formatINR(monthlyRentPaise),
+          initialDueFormatted: formatINR(remainingInitialDue),
+          appUrl: getEnv().appUrl,
+        },
+        relatedEntityType: "User",
+        relatedEntityId: createdUser._id,
+        idempotencyKey: `welcome:${createdUser._id}`,
+      });
+    }
+
+    await recordAuditLog({
+      actor,
+      action: "TENANT_ONBOARDED",
+      entityType: "User",
+      entityId: createdUser._id,
+      summary: `Onboarded ${createdUser.name} into Room ${bed.roomNumber} Bed ${bed.bedNumber}`,
+      metadata: {
+        monthlyRentPaise,
+        securityDepositPaise,
+        billingCycleType: createdUser.billingCycleType,
+      },
+      request,
+    });
+
+    return { tenant: createdUser, stay: createdStay, subscription: createdSub, bed };
+  } catch (err) {
+    // Compensating rollback of bed lock & partial records if onboarding fails midway
+    if (createdSub?._id) await Subscription.deleteOne({ _id: createdSub._id }).catch(() => {});
+    if (createdStay?._id) await TenantStay.deleteOne({ _id: createdStay._id }).catch(() => {});
+    if (createdUser?._id) await User.deleteOne({ _id: createdUser._id }).catch(() => {});
+    await RoomBed.updateOne(
+      { _id: bed._id },
+      {
+        $set: {
+          status: bed.reservedForName ? "RESERVED" : "VACANT",
+          currentTenantId: null,
+        },
+      }
+    ).catch(() => {});
+    throw err;
+  }
+}
+
+/**
+ * Shift an active tenant to another VACANT bed while preserving stay/payment/ticket history.
+ */
+export async function shiftTenantRoom({
+  actor,
+  tenantId,
+  targetBedId,
+  effectiveDate,
+  newMonthlyRentRupees = undefined,
+  reason = "Room shift",
+  request = null,
+}) {
+  const tenant = await User.findById(tenantId);
+  if (!tenant || tenant.role !== "TENANT" || tenant.status !== "ACTIVE") {
+    throw new AppError("Active tenant not found.", 404, "NOT_FOUND");
+  }
+  assertCanAccessBuilding(actor, tenant.currentBuildingId);
+
+  if (String(tenant.currentBedId) === String(targetBedId)) {
+    throw new AppError("Tenant is already assigned to this bed.", 400, "SAME_BED");
+  }
+
+  const effDateUtc = parseIstDateString(effectiveDate);
+  const oldBedId = tenant.currentBedId;
+  const oldRoom = tenant.roomNumber;
+  const oldBed = tenant.bedNumber;
+
+  const preTargetBed = await RoomBed.findById(targetBedId).select("buildingId status currentTenantId").lean();
+  if (!preTargetBed) {
+    throw new AppError("Destination bed not found.", 404, "NOT_FOUND");
+  }
+  assertCanAccessBuilding(actor, preTargetBed.buildingId);
+
+  if (
+    actor.role !== "OWNER" &&
+    newMonthlyRentRupees !== undefined &&
+    newMonthlyRentRupees !== null &&
+    newMonthlyRentRupees !== ""
+  ) {
+    throw new AppError("Only the Owner can override monthly rent during room shift.", 403, "FORBIDDEN");
+  }
+
+  // Atomically lock destination bed
+  const targetBed = await RoomBed.findOneAndUpdate(
+    { _id: targetBedId, status: "VACANT", currentTenantId: null },
+    { $set: { status: "OCCUPIED" } },
+    { new: true }
+  );
+
+  if (!targetBed) {
+    throw new AppError("Destination bed is not vacant.", 409, "BED_CONFLICT");
+  }
+
+  // Keep tenant's existing negotiated rent unless Owner explicitly enters a new rent on shift
+  const newMonthlyRentPaise =
+    newMonthlyRentRupees !== undefined && newMonthlyRentRupees !== null && newMonthlyRentRupees !== ""
+      ? rupeesToPaise(newMonthlyRentRupees)
+      : tenant.monthlyRent || targetBed.baseRent;
+
+  let releasedOldBed = false;
+  try {
+    // Release old bed first so unique currentTenantId partial index permits setting on targetBed
+    if (oldBedId) {
+      await RoomBed.updateOne(
+        { _id: oldBedId, currentTenantId: tenant._id },
+        { $set: { status: "VACANT", currentTenantId: null } }
+      );
+      releasedOldBed = true;
+    }
+
+    await RoomBed.updateOne(
+      { _id: targetBed._id },
+      { $set: { currentTenantId: tenant._id } }
+    );
+
+    // Close active stay
+    await TenantStay.updateMany(
+      { tenantId: tenant._id, status: "ACTIVE" },
+      {
+        $set: {
+          status: "TRANSFERRED",
+          checkOutDate: effDateUtc,
+          transferReason: reason,
+        },
+      }
+    );
+
+    const destBuilding = targetBed.buildingId
+      ? await Building.findById(targetBed.buildingId).select("name").lean()
+      : null;
+    const destBuildingName = destBuilding?.name || "";
+
+    const newStay = await TenantStay.create({
+      tenantId: tenant._id,
+      buildingId: targetBed.buildingId || null,
+      buildingName: destBuildingName,
+      roomId: targetBed.roomId || null,
+      roomBedId: targetBed._id,
+      floor: targetBed.floor,
+      roomNumber: targetBed.roomNumber,
+      bedNumber: targetBed.bedNumber,
+      checkInDate: effDateUtc,
+      status: "ACTIVE",
+      monthlyRent: newMonthlyRentPaise,
+      securityDeposit: tenant.securityDeposit,
+      billingCycleType: tenant.billingCycleType,
+    });
+
+    const oldRent = tenant.monthlyRent;
+    tenant.currentBuildingId = targetBed.buildingId || null;
+    tenant.buildingName = destBuildingName;
+    tenant.currentRoomId = targetBed.roomId || null;
+    tenant.roomNumber = targetBed.roomNumber;
+    tenant.bedNumber = targetBed.bedNumber;
+    tenant.currentBedId = targetBed._id;
+    tenant.monthlyRent = newMonthlyRentPaise;
+    await tenant.save();
+
+    // Adjust current open subscription if rent changed mid-cycle
+    let rentDiffPaise = 0;
+    const openSub = await Subscription.findOne({
+      tenantId: tenant._id,
+      status: { $ne: "CLOSED" },
+    }).sort({ cycleStart: -1 });
+
+    if (openSub && oldRent !== newMonthlyRentPaise) {
+      rentDiffPaise = calculateRoomShiftRentDifference({
+        oldMonthlyRentPaise: oldRent,
+        newMonthlyRentPaise,
+        effectiveDate: effDateUtc,
+        cycleEnd: openSub.cycleEnd,
+        totalCycleDays: openSub.totalCycleDays,
+      });
+
+      if (rentDiffPaise !== 0) {
+        openSub.adjustments = Number(openSub.adjustments || 0) + rentDiffPaise;
+        const evalRes = evaluateSubscriptionStatus(openSub);
+        openSub.totalAmount = evalRes.totalAmount;
+        openSub.status = evalRes.status;
+        await openSub.save();
+
+        await createLedgerEntry({
+          type: "ADJUSTMENT",
+          amount: Math.abs(rentDiffPaise),
+          direction: rentDiffPaise > 0 ? "CREDIT" : "DEBIT",
+          accountBucket: "GENERAL",
+          tenantId: tenant._id,
+          subscriptionId: openSub._id,
+          billingMonth: openSub.billingMonth,
+          createdBy: actor._id,
+          verifiedBy: actor._id,
+          description: `Mid-cycle room shift rent adjustment (${oldRoom}/${oldBed} -> ${targetBed.roomNumber}/${targetBed.bedNumber})`,
+        });
+      }
+    }
+
+    await notifyUser({
+      userId: tenant._id,
+      title: "Room Shifted",
+      message: `Your room has been updated from ${oldRoom}/${oldBed} to Room ${targetBed.roomNumber}, Bed ${targetBed.bedNumber}.`,
+      category: "ROOM",
+      relatedEntityType: "TenantStay",
+      relatedEntityId: newStay._id,
+      actionUrl: "/tenant",
+    });
+
+    await recordAuditLog({
+      actor,
+      action: "ROOM_SHIFTED",
+      entityType: "User",
+      entityId: tenant._id,
+      summary: `Shifted ${tenant.name} from ${oldRoom}/${oldBed} to ${targetBed.roomNumber}/${targetBed.bedNumber}`,
+      metadata: { oldRent, newMonthlyRentPaise, rentDiffPaise, reason },
+      request,
+    });
+
+    return { tenant, stay: newStay, targetBed, rentDiffPaise };
+  } catch (err) {
+    // Rollback target bed and restore old bed if it was already released
+    await RoomBed.updateOne(
+      { _id: targetBed._id },
+      { $set: { status: "VACANT", currentTenantId: null } }
+    ).catch(() => {});
+    if (releasedOldBed && oldBedId) {
+      await RoomBed.updateOne(
+        { _id: oldBedId, currentTenantId: null },
+        { $set: { status: "OCCUPIED", currentTenantId: tenant._id } }
+      ).catch(() => {});
+    }
+    throw err;
+  }
+}
+
+/**
+ * Execute tenant checkout:
+ * - Calculates outstanding rent + electricity dues from open subscriptions.
+ * - Computes itemized net refund.
+ * - Releases bed, closes stay, archives tenant (never deletes financial history), revokes sessions.
+ */
+export async function checkoutTenant({ actor, tenantId, data, request = null }) {
+  const preTenant = await User.findById(tenantId).lean();
+  if (!preTenant || preTenant.role !== "TENANT") {
+    throw new AppError("Active tenant not found.", 404, "NOT_FOUND");
+  }
+  assertCanAccessBuilding(actor, preTenant.currentBuildingId);
+  if (preTenant.status !== "ACTIVE") {
+    throw new AppError("Tenant is already checked out or inactive.", 409, "ALREADY_CHECKED_OUT");
+  }
+
+  const advAdjPaise = rupeesToPaise(data.advanceAdjustmentRupees || 0);
+  if (advAdjPaise > 0 && actor.role !== "OWNER") {
+    throw new AppError(
+      "Only the Owner can apply a manual advance adjustment during checkout.",
+      403,
+      "FORBIDDEN"
+    );
+  }
+
+  const checkoutUtc = parseIstDateString(data.checkoutDate);
+
+  // Atomically claim the checkout transition BEFORE any financial writes or refunds
+  // so concurrent double-checkout requests cannot emit duplicate DEPOSIT_REFUND entries.
+  const bScope = buildBuildingScopeFilter(actor, "currentBuildingId");
+  const tenant = await User.findOneAndUpdate(
+    { _id: tenantId, role: "TENANT", status: "ACTIVE", ...bScope },
+    {
+      $set: {
+        status: "CHECKED_OUT",
+        checkoutDate: checkoutUtc,
+        currentBedId: null,
+        tokenVersion: Number(preTenant.tokenVersion || 1) + 1,
+      },
+    },
+    { new: true }
+  );
+  if (!tenant) {
+    throw new AppError("Tenant checkout was already processed concurrently.", 409, "ALREADY_CHECKED_OUT");
+  }
+
+  const openSubs = await Subscription.find({
+    tenantId: tenant._id,
+    status: { $ne: "CLOSED" },
+  });
+
+  const { outstandingRentPaise, electricityDuesPaise } = splitOpenSubscriptionDues(openSubs);
+
+  const settlement = calculateCheckoutSettlement({
+    securityDepositPaise: tenant.securityDeposit,
+    advanceAdjustmentPaise: advAdjPaise,
+    outstandingRentPaise,
+    electricityDuesPaise,
+    damagesPaise: rupeesToPaise(data.damagesRupees || 0),
+    noticePenaltyPaise: rupeesToPaise(data.noticePenaltyRupees || 0),
+  });
+
+  const receiptNumber = generateTxRef("CHK");
+  const billingMonth = getIstCalendarParts(checkoutUtc).monthKey;
+
+  // Release bed atomically using snapshot from preTenant
+  if (preTenant.currentBedId) {
+    await RoomBed.updateOne(
+      { _id: preTenant.currentBedId, currentTenantId: tenant._id },
+      { $set: { status: "VACANT", currentTenantId: null } }
+    );
+  }
+
+  // Only close open subscriptions when deposit/advance covers them; preserve arrears if netRefund < 0
+  if (settlement.netRefund >= 0) {
+    for (const sub of openSubs) {
+      sub.status = "CLOSED";
+      await sub.save();
+    }
+  }
+
+  const activeStay = await TenantStay.findOne({
+    tenantId: tenant._id,
+    status: "ACTIVE",
+  }).sort({ checkInDate: -1 });
+
+  const checkoutPayload = {
+    ...settlement,
+    refundUtr: data.refundUtr || "",
+    refundDate: checkoutUtc,
+    receiptNumber,
+    approvedBy: actor._id,
+    notes: data.notes || "",
+  };
+
+  if (activeStay) {
+    activeStay.status = "CHECKED_OUT";
+    activeStay.checkOutDate = checkoutUtc;
+    activeStay.checkoutSettlement = checkoutPayload;
+    await activeStay.save();
+  }
+
+  await Session.updateMany(
+    { userId: tenant._id, revokedAt: null },
+    { $set: { revokedAt: new Date() } }
+  );
+
+  if (settlement.netRefund > 0) {
+    await createLedgerEntry({
+      type: "DEPOSIT_REFUND",
+      amount: settlement.netRefund,
+      direction: "DEBIT",
+      accountBucket: "SECURITY_DEPOSIT",
+      tenantId: tenant._id,
+      billingMonth,
+      createdBy: actor._id,
+      verifiedBy: actor._id,
+      occurredAt: checkoutUtc,
+      description: `Checkout net deposit refund for ${tenant.name} (${receiptNumber})${data.refundUtr ? ` UTR: ${data.refundUtr}` : ""}`,
+    });
+  }
+
+  await recordAuditLog({
+    actor,
+    action: "TENANT_CHECKOUT",
+    entityType: "User",
+    entityId: tenant._id,
+    summary: `Checked out ${tenant.name} from Room ${tenant.roomNumber}/${tenant.bedNumber}. Net refund: ${formatINR(settlement.netRefund)}`,
+    metadata: { ...settlement, receiptNumber },
+    request,
+  });
+
+  return { tenant, settlement: checkoutPayload };
+}
