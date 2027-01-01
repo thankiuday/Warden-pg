@@ -3,7 +3,8 @@ import { AppError, handleApiError, okResponse } from "@/lib/apiResponse.js";
 import { connectDB } from "@/lib/db.js";
 import { getMonthKey } from "@/lib/ist.js";
 import { requireRole } from "@/lib/rbac.js";
-import { safeDeleteLocalFile, saveUploadedFile } from "@/lib/upload.js";
+import { cleanupUploadedFile, safeDeleteLocalFile, saveUploadedFile } from "@/lib/upload.js";
+import { deleteRemoteResource } from "@/lib/cloudinary.js";
 import { recordAuditLog } from "@/lib/audit.js";
 import { PaymentClaim, PaymentReceiver } from "@/models/index.js";
 
@@ -61,6 +62,8 @@ export async function PATCH(request, context) {
     }
 
     let oldQrPath = "";
+    let oldQrCloudId = "";
+    let savedQrMeta = null;
     if (qrFile) {
       const saved = await saveUploadedFile({
         file: qrFile,
@@ -69,15 +72,27 @@ export async function PATCH(request, context) {
         allowPdf: false,
       });
       oldQrPath = receiver.localQrPath || "";
-      receiver.localQrPath = saved.relativePath;
+      oldQrCloudId = receiver.cloudinaryPublicId || "";
+      savedQrMeta = saved;
+      receiver.localQrPath = saved.relativePath || "";
+      receiver.cloudinaryUrl = saved.cloudinaryUrl || "";
+      receiver.cloudinaryPublicId = saved.cloudinaryPublicId || "";
       receiver.qrImageUrl = `/api/files/qr/${receiver._id}?v=${Date.now()}`;
     }
 
     receiver.updatedBy = actor._id;
-    await receiver.save();
+    try {
+      await receiver.save();
+    } catch (err) {
+      if (savedQrMeta) await cleanupUploadedFile(savedQrMeta);
+      throw err;
+    }
 
     if (oldQrPath) {
       await safeDeleteLocalFile(oldQrPath).catch(() => {});
+    }
+    if (oldQrCloudId && oldQrCloudId !== (savedQrMeta?.cloudinaryPublicId || "")) {
+      await deleteRemoteResource(oldQrCloudId, "image").catch(() => {});
     }
 
     await recordAuditLog({
@@ -119,9 +134,13 @@ export async function DELETE(request, context) {
     }
 
     const oldQrPath = receiver.localQrPath || "";
+    const oldQrCloudId = receiver.cloudinaryPublicId || "";
     await PaymentReceiver.deleteOne({ _id: receiver._id });
     if (oldQrPath) {
       await safeDeleteLocalFile(oldQrPath).catch(() => {});
+    }
+    if (oldQrCloudId) {
+      await deleteRemoteResource(oldQrCloudId, "image").catch(() => {});
     }
 
     await recordAuditLog({

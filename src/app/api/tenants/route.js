@@ -1,10 +1,14 @@
+import { after } from "next/server";
+import { connectDB } from "@/lib/db.js";
+import { getEnv } from "@/lib/env.js";
+import { processOutboxBatch } from "@/lib/mailer.js";
 import { handleApiError, okResponse } from "@/lib/apiResponse.js";
 import { buildBuildingScopeFilter, requireRole, sanitizeUserForActor } from "@/lib/rbac.js";
 import { onboardTenantSchema } from "@/lib/validators.js";
 import { onboardTenant } from "@/lib/services/tenantLifecycleService.js";
-import { saveUploadedFile, safeDeleteLocalFile } from "@/lib/upload.js";
+import { cleanupUploadedFile, saveUploadedFile } from "@/lib/upload.js";
 import { getMonthKey } from "@/lib/ist.js";
-import { Subscription, User } from "@/models/index.js";
+import { LedgerEntry, MeterReading, Subscription, User } from "@/models/index.js";
 
 export const dynamic = "force-dynamic";
 
@@ -25,10 +29,24 @@ export async function GET(request) {
     const tenants = await User.find(query).sort({ roomNumber: 1, name: 1 }).lean();
     const tenantIds = tenants.map((t) => t._id);
 
-    const openSubs = await Subscription.find({
-      tenantId: { $in: tenantIds },
-      status: { $ne: "CLOSED" },
-    }).lean();
+    const [openSubs, openAcReadings, depEntries] = await Promise.all([
+      Subscription.find({
+        tenantId: { $in: tenantIds },
+        status: { $ne: "CLOSED" },
+      }).lean(),
+      MeterReading.find({
+        status: { $in: ["SENT", "PARTIALLY_PAID"] },
+        "allocations.tenantId": { $in: tenantIds },
+      })
+        .select("allocations status")
+        .lean(),
+      LedgerEntry.find({
+        tenantId: { $in: tenantIds },
+        accountBucket: "SECURITY_DEPOSIT",
+      })
+        .select("tenantId type direction amount")
+        .lean(),
+    ]);
 
     const duesByTenant = new Map();
     for (const sub of openSubs) {
@@ -37,10 +55,44 @@ export async function GET(request) {
       duesByTenant.set(k, (duesByTenant.get(k) || 0) + out);
     }
 
-    const sanitized = tenants.map((t) => ({
-      ...sanitizeUserForActor(t, actor),
-      outstandingPaise: duesByTenant.get(String(t._id)) || 0,
-    }));
+    const acDuesByTenant = new Map();
+    for (const r of openAcReadings) {
+      for (const a of r.allocations || []) {
+        const st = a.status || "UNPAID";
+        if (st === "UNPAID" || st === "PENDING_VERIFICATION") {
+          const k = String(a.tenantId);
+          acDuesByTenant.set(k, (acDuesByTenant.get(k) || 0) + Number(a.amountPaise || 0));
+        }
+      }
+    }
+
+    const depHeldByTenant = new Map();
+    const depHasLedger = new Set();
+    for (const e of depEntries) {
+      const k = String(e.tenantId);
+      depHasLedger.add(k);
+      const delta =
+        e.type === "DEPOSIT_RECEIPT" && e.direction === "CREDIT"
+          ? Number(e.amount || 0)
+          : (e.type === "DEPOSIT_REFUND" || e.type === "ADJUSTMENT") && e.direction === "DEBIT"
+            ? -Number(e.amount || 0)
+            : 0;
+      depHeldByTenant.set(k, Math.max(0, (depHeldByTenant.get(k) || 0) + delta));
+    }
+
+    const sanitized = tenants.map((t) => {
+      const tid = String(t._id);
+      return {
+        ...sanitizeUserForActor(t, actor),
+        outstandingPaise: duesByTenant.get(tid) || 0,
+        acOutstandingPaise: acDuesByTenant.get(tid) || 0,
+        depositHeldPaise: depHasLedger.has(tid)
+          ? depHeldByTenant.get(tid) || 0
+          : t.depositStatus === "HELD"
+            ? Number(t.securityDeposit || 0)
+            : 0,
+      };
+    });
 
     return okResponse({ tenants: sanitized });
   } catch (err) {
@@ -85,6 +137,17 @@ export async function POST(request) {
       request,
     });
 
+    if (getEnv().isVercel) {
+      after(async () => {
+        try {
+          await connectDB();
+          await processOutboxBatch({ limit: 5 });
+        } catch (err) {
+          console.error("[VERCEL_AFTER_OUTBOX_ERR]", err?.message);
+        }
+      });
+    }
+
     return okResponse(
       {
         tenant: sanitizeUserForActor(result.tenant.toObject(), actor),
@@ -95,8 +158,8 @@ export async function POST(request) {
       201
     );
   } catch (err) {
-    if (kycFileMeta?.relativePath) {
-      await safeDeleteLocalFile(kycFileMeta.relativePath);
+    if (kycFileMeta) {
+      await cleanupUploadedFile(kycFileMeta);
     }
     return handleApiError(err);
   }

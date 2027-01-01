@@ -7,7 +7,7 @@ import { formatINR, rupeesToPaise } from "../money.js";
 import { recordAuditLog } from "../audit.js";
 import { enqueueEmailOutbox } from "../mailer.js";
 import { assertCanAccessBuilding, buildBuildingScopeFilter } from "../rbac.js";
-import { saveUploadedFile, safeDeleteLocalFile } from "../upload.js";
+import { cleanupUploadedFile, saveUploadedFile } from "../upload.js";
 import { getOrCreatePgSettings } from "./settingsService.js";
 import { notifyRoles, notifyUser } from "./notificationService.js";
 
@@ -138,6 +138,8 @@ export async function submitPaymentClaim({ actor, data, file = null, request = n
       receiverId: receiver._id,
       utrNumber: normalizedUtr,
       localFilePath: savedFile?.relativePath || "",
+      cloudinaryUrl: savedFile?.cloudinaryUrl || "",
+      cloudinaryPublicId: savedFile?.cloudinaryPublicId || "",
       mimeType: savedFile?.mimeType || "",
       fileSize: savedFile?.fileSize || 0,
       status: "PENDING",
@@ -167,8 +169,8 @@ export async function submitPaymentClaim({ actor, data, file = null, request = n
 
     return claim;
   } catch (err) {
-    if (savedFile?.relativePath) {
-      await safeDeleteLocalFile(savedFile.relativePath);
+    if (savedFile) {
+      await cleanupUploadedFile(savedFile);
     }
     throw err;
   }
@@ -271,6 +273,22 @@ export async function verifyPaymentClaim({
     }
 
     const accountBucket = claim.paidTo === "WARDEN" ? "WARDEN_CASH" : "OWNER_UPI";
+    // Always attribute WARDEN_CASH entries to the actual Warden, even when Owner approves the proof.
+    let attributedStaffId = null;
+    if (claim.paidTo === "WARDEN") {
+      if (actor.role === "WARDEN") {
+        attributedStaffId = actor._id;
+      } else {
+        const bId = claim.buildingId || subscription.buildingId || null;
+        const wardenQuery = { role: "WARDEN", status: "ACTIVE", isDeleted: { $ne: true } };
+        const matchedWarden =
+          (bId
+            ? await User.findOne({ ...wardenQuery, assignedBuildingIds: bId }).select("_id").lean()
+            : null) ||
+          (await User.findOne(wardenQuery).select("_id").lean());
+        attributedStaffId = matchedWarden?._id || actor._id;
+      }
+    }
 
     await createLedgerEntry({
       type: "RENT_COLLECTION",
@@ -278,7 +296,8 @@ export async function verifyPaymentClaim({
       direction: "CREDIT",
       accountBucket,
       tenantId: claim.tenantId,
-      staffId: claim.paidTo === "WARDEN" ? actor._id : null,
+      buildingId: claim.buildingId || subscription.buildingId || null,
+      staffId: attributedStaffId,
       claimId: claim._id,
       subscriptionId: subscription._id,
       billingMonth: claim.billingMonth,

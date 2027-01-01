@@ -14,6 +14,7 @@ import {
   SelectField,
   SwitchField,
 } from "@/components/ui/Primitives.jsx";
+import { SheetFooterBar } from "@/components/ui/mobile";
 import { formatFloorLabel, formatINR } from "@/lib/clientFormat.js";
 
 const BEDS_BY_SHARING = {
@@ -194,6 +195,7 @@ export function BulkRoomsSheet({
             id="bulk-start"
             name="startNumber"
             label="Start #"
+            placeholder="e.g. 101"
             min={1}
             max={9999}
             value={startNumber}
@@ -204,6 +206,7 @@ export function BulkRoomsSheet({
             id="bulk-count"
             name="count"
             label="How Many"
+            placeholder="e.g. 6"
             min={1}
             max={50}
             value={count}
@@ -212,21 +215,32 @@ export function BulkRoomsSheet({
           />
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2">
-          <SelectField
-            id="bulk-sharing"
-            name="sharingType"
-            label="Sharing Type"
-            value={sharingType}
-            onValueChange={setSharingType}
-            items={[
-              { value: "SINGLE", label: "Single (1 bed: A)" },
-              { value: "DOUBLE", label: "Double (2 beds: A, B)" },
-              { value: "TRIPLE", label: "Triple (3 beds: A, B, C)" },
-              { value: "QUAD", label: "Quad (4 beds: A–D)" },
-              { value: "DORM", label: "Dormitory (custom beds)" },
-            ]}
-          />
+        <div className="space-y-3">
+          <div className="space-y-1.5">
+            <span className="block text-sm font-semibold text-foreground">Sharing Type</span>
+            <div className="grid grid-cols-5 gap-1.5">
+              {[
+                { value: "SINGLE", label: "1" },
+                { value: "DOUBLE", label: "2" },
+                { value: "TRIPLE", label: "3" },
+                { value: "QUAD", label: "4" },
+                { value: "DORM", label: "Dorm" },
+              ].map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => setSharingType(opt.value)}
+                  className={`tap-press min-h-[42px] rounded-xl border text-xs font-bold transition ${
+                    sharingType === opt.value
+                      ? "border-primary bg-primary text-primary-foreground shadow-xs"
+                      : "border-border bg-surface text-foreground hover:bg-muted/60"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
           <NumberField
             id="bulk-rent"
             name="baseRentRupees"
@@ -245,6 +259,7 @@ export function BulkRoomsSheet({
             id="bulk-dormbeds"
             name="dormBedCount"
             label="Beds Per Dorm Room"
+            placeholder="e.g. 4"
             min={2}
             max={16}
             value={dormBedCount}
@@ -294,20 +309,20 @@ export function BulkRoomsSheet({
           </p>
         </div>
 
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <SheetFooterBar>
           <Button
             variant="secondary"
             disabled={busy}
             onClick={onClose}
-            className="w-full sm:w-auto"
+            className="flex-1 sm:flex-initial"
           >
             Cancel
           </Button>
-          <Button type="submit" loading={busy} className="w-full sm:w-auto">
+          <Button type="submit" loading={busy} className="flex-1">
             <Layers className="h-4 w-4" aria-hidden="true" />
-            Generate {previewNumbers.length} Rooms ({totalBedsToCreate} Beds)
+            Generate {previewNumbers.length} Rooms ({totalBedsToCreate})
           </Button>
-        </div>
+        </SheetFooterBar>
       </form>
     </BottomSheet>
   );

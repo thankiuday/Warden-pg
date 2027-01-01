@@ -21,6 +21,27 @@ export function splitOpenSubscriptionDues(openSubs = []) {
   return { outstandingRentPaise, electricityDuesPaise };
 }
 
+/**
+ * Sum unpaid new-style AC room bill allocations for a given tenant.
+ * Covers UNPAID and PENDING_VERIFICATION shares inside SENT/PARTIALLY_PAID readings.
+ */
+export function computeOpenAcBillDues(acReadings = [], tenantId = "") {
+  const tid = String(tenantId || "");
+  if (!tid) return 0;
+  let total = 0;
+  for (const reading of acReadings) {
+    if (!reading || !["SENT", "PARTIALLY_PAID"].includes(reading.status)) continue;
+    for (const alloc of reading.allocations || []) {
+      if (String(alloc.tenantId) !== tid) continue;
+      const st = alloc.status || "UNPAID";
+      if (st === "UNPAID" || st === "PENDING_VERIFICATION") {
+        total += Math.max(0, Number(alloc.amountPaise || 0));
+      }
+    }
+  }
+  return total;
+}
+
 export function calculateCheckoutSettlement({
   securityDepositPaise,
   advanceAdjustmentPaise = 0,

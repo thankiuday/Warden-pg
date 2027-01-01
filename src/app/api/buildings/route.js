@@ -72,6 +72,7 @@ export async function POST(request) {
           ? Number(parsed.electricityFreeUnitsPerRoom)
           : null,
       electricitySharingPolicy: parsed.electricitySharingPolicy || "",
+      utilityBillingCycle: parsed.utilityBillingCycle || "BI_MONTHLY",
       houseRules: Array.isArray(parsed.houseRules)
         ? parsed.houseRules.filter(Boolean)
         : [],

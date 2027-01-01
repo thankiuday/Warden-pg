@@ -117,7 +117,7 @@ export async function getDepositsOverview({
     const pendingCollectionAmount =
       depositStatus === "PENDING_COLLECTION" ? Math.max(0, agreed - l.collected) : 0;
     const refundPendingAmount =
-      depositStatus === "REFUND_PENDING" ? Math.max(0, Number(cs?.netRefund || l.netHeld || 0)) : 0;
+      depositStatus === "REFUND_PENDING" ? Math.max(0, Number(cs?.netRefund ?? l.netHeld ?? 0)) : 0;
 
     if (depositStatus === "NOT_APPLICABLE" && agreed === 0 && l.collected === 0 && l.refunded === 0) {
       continue;
@@ -250,6 +250,7 @@ export async function collectTenantDeposit({ actor, tenantId, data, request = nu
     direction: "CREDIT",
     accountBucket: "SECURITY_DEPOSIT",
     tenantId: tenant._id,
+    buildingId: tenant.currentBuildingId || null,
     billingMonth,
     createdBy: actor._id,
     verifiedBy: actor._id,
@@ -350,6 +351,7 @@ export async function refundTenantDeposit({ actor, tenantId, data, request = nul
     direction: "DEBIT",
     accountBucket: "SECURITY_DEPOSIT",
     tenantId: tenant._id,
+    buildingId: tenant.currentBuildingId || stay?.buildingId || null,
     billingMonth,
     createdBy: actor._id,
     verifiedBy: actor._id,

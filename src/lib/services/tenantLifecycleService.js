@@ -1,6 +1,7 @@
 import {
   Building,
   LedgerEntry,
+  MeterReading,
   RoomBed,
   Session,
   Subscription,
@@ -26,8 +27,10 @@ import { getOrCreatePgSettings } from "./settingsService.js";
 import { notifyUser } from "./notificationService.js";
 import {
   calculateCheckoutSettlement,
+  computeOpenAcBillDues,
   splitOpenSubscriptionDues,
 } from "../checkoutCalc.js";
+import { computeAcReadingPaymentStatus } from "./acElectricityService.js";
 
 export { calculateCheckoutSettlement };
 
@@ -86,6 +89,7 @@ export async function reserveBed({
       amount: advancePaise,
       direction: "CREDIT",
       accountBucket: "SECURITY_DEPOSIT",
+      buildingId: bed.buildingId || null,
       billingMonth: getIstCalendarParts(new Date()).monthKey,
       createdBy: actor._id,
       verifiedBy: actor._id,
@@ -285,6 +289,8 @@ export async function onboardTenant({ actor, data, kycFileMeta = null, request =
       kycIdEncrypted,
       kycIdMasked,
       kycLocalPath: kycFileMeta?.relativePath || "",
+      kycCloudinaryUrl: kycFileMeta?.cloudinaryUrl || "",
+      kycCloudinaryPublicId: kycFileMeta?.cloudinaryPublicId || "",
       policeVerificationStatus: data.policeVerificationStatus || "PENDING",
       currentBuildingId: bed.buildingId || null,
       buildingName,
@@ -396,6 +402,7 @@ export async function onboardTenant({ actor, data, kycFileMeta = null, request =
         direction: "CREDIT",
         accountBucket: "SECURITY_DEPOSIT",
         tenantId: createdUser._id,
+        buildingId: bed.buildingId || null,
         billingMonth: cycle.billingMonth,
         createdBy: actor._id,
         verifiedBy: actor._id,
@@ -411,6 +418,7 @@ export async function onboardTenant({ actor, data, kycFileMeta = null, request =
         direction: "DEBIT",
         accountBucket: "SECURITY_DEPOSIT",
         tenantId: createdUser._id,
+        buildingId: bed.buildingId || null,
         subscriptionId: createdSub._id,
         billingMonth: cycle.billingMonth,
         createdBy: actor._id,
@@ -446,6 +454,20 @@ export async function onboardTenant({ actor, data, kycFileMeta = null, request =
         // Only money actually received by Warden enters WARDEN_CASH; Owner cash/UPI enters OWNER_UPI.
         const accountBucket = receivedBy === "WARDEN" ? "WARDEN_CASH" : "OWNER_UPI";
         const utrNote = data.initialPaymentUtr ? ` · UTR: ${data.initialPaymentUtr}` : "";
+        let attributedStaffId = null;
+        if (receivedBy === "WARDEN") {
+          if (actor.role === "WARDEN") {
+            attributedStaffId = actor._id;
+          } else {
+            const wQuery = { role: "WARDEN", status: "ACTIVE", isDeleted: { $ne: true } };
+            const matchedWarden =
+              (bed.buildingId
+                ? await User.findOne({ ...wQuery, assignedBuildingIds: bed.buildingId }).select("_id").lean()
+                : null) ||
+              (await User.findOne(wQuery).select("_id").lean());
+            attributedStaffId = matchedWarden?._id || actor._id;
+          }
+        }
 
         await createLedgerEntry({
           type: "RENT_COLLECTION",
@@ -453,7 +475,8 @@ export async function onboardTenant({ actor, data, kycFileMeta = null, request =
           direction: "CREDIT",
           accountBucket,
           tenantId: createdUser._id,
-          staffId: receivedBy === "WARDEN" ? actor._id : null,
+          buildingId: bed.buildingId || null,
+          staffId: attributedStaffId,
           subscriptionId: createdSub._id,
           billingMonth: cycle.billingMonth,
           createdBy: actor._id,
@@ -679,6 +702,7 @@ export async function shiftTenantRoom({
           direction: rentDiffPaise > 0 ? "CREDIT" : "DEBIT",
           accountBucket: "GENERAL",
           tenantId: tenant._id,
+          buildingId: targetBed.buildingId || openSub.buildingId || null,
           subscriptionId: openSub._id,
           billingMonth: openSub.billingMonth,
           createdBy: actor._id,
@@ -752,6 +776,34 @@ export async function checkoutTenant({ actor, tenantId, data, request = null }) 
 
   const checkoutUtc = parseIstDateString(data.checkoutDate);
 
+  // Block checkout if any AC bill share is currently awaiting verification to avoid double-charging
+  const pendingVerificationReadings = await MeterReading.find({
+    status: { $in: ["SENT", "PARTIALLY_PAID"] },
+    allocations: {
+      $elemMatch: {
+        tenantId: preTenant._id,
+        status: "PENDING_VERIFICATION",
+      },
+    },
+  })
+    .select("roomNumber periodLabel billingMonth allocations")
+    .lean();
+
+  if (pendingVerificationReadings.length > 0) {
+    const pendingTotal = pendingVerificationReadings.reduce((sum, r) => {
+      const alloc = (r.allocations || []).find((a) => String(a.tenantId) === String(preTenant._id));
+      return sum + Number(alloc?.amountPaise || 0);
+    }, 0);
+    const periods = pendingVerificationReadings
+      .map((r) => `Room ${r.roomNumber} (${r.periodLabel || r.billingMonth})`)
+      .join(", ");
+    throw new AppError(
+      `${preTenant.name} has a pending AC bill payment proof of ${formatINR(pendingTotal)} for ${periods}. Please approve or reject it under Electricity → AC Payments before completing checkout to prevent double-charging.`,
+      409,
+      "PENDING_AC_PAYMENT"
+    );
+  }
+
   // Atomically claim the checkout transition BEFORE any financial writes or refunds
   // so concurrent double-checkout requests cannot emit duplicate DEPOSIT_REFUND entries.
   const bScope = buildBuildingScopeFilter(actor, "currentBuildingId");
@@ -771,12 +823,21 @@ export async function checkoutTenant({ actor, tenantId, data, request = null }) 
     throw new AppError("Tenant checkout was already processed concurrently.", 409, "ALREADY_CHECKED_OUT");
   }
 
-  const openSubs = await Subscription.find({
-    tenantId: tenant._id,
-    status: { $ne: "CLOSED" },
-  });
+  const [openSubs, openAcReadings] = await Promise.all([
+    Subscription.find({
+      tenantId: tenant._id,
+      status: { $ne: "CLOSED" },
+    }),
+    MeterReading.find({
+      status: { $in: ["SENT", "PARTIALLY_PAID"] },
+      "allocations.tenantId": tenant._id,
+    }),
+  ]);
 
-  const { outstandingRentPaise, electricityDuesPaise } = splitOpenSubscriptionDues(openSubs);
+  const { outstandingRentPaise, electricityDuesPaise: legacyElectricityDuesPaise } =
+    splitOpenSubscriptionDues(openSubs);
+  const acDuesPaise = computeOpenAcBillDues(openAcReadings, tenant._id);
+  const electricityDuesPaise = legacyElectricityDuesPaise + acDuesPaise;
 
   // Use reconciled deposit held from ledger if receipts exist; otherwise fall back to agreed deposit
   // so legacy tenants without DEPOSIT_RECEIPT entries still settle cleanly.
@@ -855,11 +916,88 @@ export async function checkoutTenant({ actor, tenantId, data, request = null }) 
     );
   }
 
-  // Only close open subscriptions when deposit/advance covers them; preserve arrears if netRefund < 0
+  // Only close open subscriptions & settle AC shares when deposit/advance covers them; preserve arrears if netRefund < 0
   if (settlement.netRefund >= 0) {
     for (const sub of openSubs) {
+      const duePaise = Math.max(0, Number(sub.totalAmount || 0) - Number(sub.paidAmount || 0));
+      if (duePaise > 0) {
+        const elecPart = Math.min(duePaise, Math.max(0, Number(sub.electricityShare || 0)));
+        const rentPart = duePaise - elecPart;
+        sub.paidAmount = Number(sub.paidAmount || 0) + duePaise;
+        if (rentPart > 0) {
+          await createLedgerEntry({
+            type: "RENT_COLLECTION",
+            amount: rentPart,
+            direction: "CREDIT",
+            accountBucket: "GENERAL",
+            tenantId: tenant._id,
+            buildingId: sub.buildingId || preTenant.currentBuildingId || null,
+            subscriptionId: sub._id,
+            billingMonth: sub.billingMonth || billingMonth,
+            createdBy: actor._id,
+            verifiedBy: actor._id,
+            occurredAt: checkoutUtc,
+            description: `Rent deducted from security deposit at checkout for ${tenant.name} (${receiptNumber})`,
+          });
+        }
+        if (elecPart > 0) {
+          await createLedgerEntry({
+            type: "ELECTRICITY_COLLECTION",
+            amount: elecPart,
+            direction: "CREDIT",
+            accountBucket: "GENERAL",
+            tenantId: tenant._id,
+            buildingId: sub.buildingId || preTenant.currentBuildingId || null,
+            subscriptionId: sub._id,
+            billingMonth: sub.billingMonth || billingMonth,
+            createdBy: actor._id,
+            verifiedBy: actor._id,
+            occurredAt: checkoutUtc,
+            description: `Electricity dues deducted from security deposit at checkout for ${tenant.name} (${receiptNumber})`,
+          });
+        }
+      }
       sub.status = "CLOSED";
       await sub.save();
+    }
+    if (acDuesPaise > 0) {
+      for (const reading of openAcReadings) {
+        let modified = false;
+        let deductedForReading = 0;
+        for (const alloc of reading.allocations || []) {
+          if (
+            String(alloc.tenantId) === String(tenant._id) &&
+            Number(alloc.amountPaise || 0) > 0 &&
+            (alloc.status || "UNPAID") === "UNPAID"
+          ) {
+            alloc.status = "PAID";
+            alloc.paidAt = checkoutUtc;
+            alloc.paidByTenantName = "Deducted at Checkout";
+            alloc.receiptNumber = receiptNumber;
+            deductedForReading += Number(alloc.amountPaise || 0);
+            modified = true;
+          }
+        }
+        if (modified) {
+          reading.status = computeAcReadingPaymentStatus(reading.allocations);
+          await reading.save();
+          if (deductedForReading > 0) {
+            await createLedgerEntry({
+              type: "ELECTRICITY_COLLECTION",
+              amount: deductedForReading,
+              direction: "CREDIT",
+              accountBucket: "GENERAL",
+              tenantId: tenant._id,
+              buildingId: reading.buildingId || preTenant.currentBuildingId || null,
+              billingMonth: reading.billingMonth || billingMonth,
+              createdBy: actor._id,
+              verifiedBy: actor._id,
+              occurredAt: checkoutUtc,
+              description: `AC electricity share deducted from security deposit at checkout for Room ${reading.roomNumber} (${receiptNumber})`,
+            });
+          }
+        }
+      }
     }
   }
 
@@ -870,6 +1008,7 @@ export async function checkoutTenant({ actor, tenantId, data, request = null }) 
 
   const checkoutPayload = {
     ...settlement,
+    acDuesPaise,
     retainedDeductions,
     refundStatus,
     refundMode: settlement.netRefund > 0 && refundPaidNow ? refundMode : "",
@@ -903,6 +1042,7 @@ export async function checkoutTenant({ actor, tenantId, data, request = null }) 
       direction: "DEBIT",
       accountBucket: "SECURITY_DEPOSIT",
       tenantId: tenant._id,
+      buildingId: preTenant.currentBuildingId || null,
       billingMonth,
       createdBy: actor._id,
       verifiedBy: actor._id,
@@ -918,6 +1058,7 @@ export async function checkoutTenant({ actor, tenantId, data, request = null }) 
       direction: "DEBIT",
       accountBucket: "SECURITY_DEPOSIT",
       tenantId: tenant._id,
+      buildingId: preTenant.currentBuildingId || null,
       billingMonth,
       createdBy: actor._id,
       verifiedBy: actor._id,

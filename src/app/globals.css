@@ -54,6 +54,8 @@
 
 :root {
   color-scheme: light;
+  --app-header-h: calc(3.5rem + env(safe-area-inset-top));
+  --app-bottom-nav-h: calc(3.75rem + env(safe-area-inset-bottom));
   --background: #F6F7F9;
   --surface: #FFFFFF;
   --foreground: #0F172A;
@@ -110,9 +112,10 @@
 
 @layer base {
   html {
-    scroll-padding-top: 4.5rem;
-    scroll-padding-bottom: 5.5rem;
+    scroll-padding-top: calc(var(--app-header-h, 3.5rem) + 0.75rem);
+    scroll-padding-bottom: calc(var(--app-bottom-nav-h, 4.5rem) + 1rem);
     overflow-x: clip;
+    overscroll-behavior-y: contain;
   }
 
   body {
@@ -121,7 +124,37 @@
     background-color: var(--background);
     color: var(--foreground);
     overflow-x: clip;
+    overscroll-behavior-y: contain;
     -webkit-tap-highlight-color: transparent;
+  }
+
+  @media (display-mode: standalone) {
+    html,
+    body {
+      overscroll-behavior-y: none;
+    }
+  }
+
+  /* Native app touch physics: remove 300ms delay and prevent accidental chrome selection */
+  a,
+  button,
+  [role="button"],
+  [role="tab"],
+  [role="switch"],
+  input,
+  select,
+  textarea {
+    touch-action: manipulation;
+  }
+
+  header,
+  nav,
+  button,
+  [role="tab"],
+  [role="switch"] {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
   }
 
   input,
@@ -216,6 +249,23 @@
 }
 .no-scrollbar::-webkit-scrollbar {
   display: none;
+}
+
+.tap-press {
+  transition: transform 110ms var(--ease-house), background-color 140ms ease, opacity 140ms ease;
+}
+.tap-press:active {
+  transform: scale(0.97);
+}
+
+/* Progressive native cross-fade view transitions for supported browsers (zero JS deps) */
+@view-transition {
+  navigation: auto;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 160ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* Keep Keyframery input groups & autofill crisp inside rounded borders */

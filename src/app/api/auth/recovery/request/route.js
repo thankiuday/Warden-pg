@@ -1,10 +1,12 @@
+import { after } from "next/server";
 import { connectDB } from "@/lib/db.js";
+import { getEnv } from "@/lib/env.js";
 import { AppError, handleApiError, okResponse } from "@/lib/apiResponse.js";
 import { generateSixDigitCode, hashSecret } from "@/lib/auth.js";
 import { checkRateLimit, getClientIp } from "@/lib/rateLimit.js";
 import { assertSameOrigin } from "@/lib/rbac.js";
 import { recoveryRequestSchema } from "@/lib/validators.js";
-import { enqueueEmailOutbox } from "@/lib/mailer.js";
+import { enqueueEmailOutbox, processOutboxBatch } from "@/lib/mailer.js";
 import { recordAuditLog } from "@/lib/audit.js";
 import { getOrCreatePgSettings } from "@/lib/services/settingsService.js";
 import { User } from "@/models/index.js";
@@ -69,6 +71,17 @@ export async function POST(request) {
         summary: `Requested 6-digit email recovery code for ${user.name}`,
         request,
       });
+
+      if (getEnv().isVercel) {
+        after(async () => {
+          try {
+            await connectDB();
+            await processOutboxBatch({ limit: 5 });
+          } catch (err) {
+            console.error("[VERCEL_AFTER_OUTBOX_ERR]", err?.message);
+          }
+        });
+      }
     }
 
     // Generic message so account/email existence is not enumerated

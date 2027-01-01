@@ -480,9 +480,10 @@ describe("Phase 0B Security & Financial Integrity Regressions", () => {
     const buf = await generateMonthlyWorkbookBuffer("2026-12", String(bldgA._id));
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(buf);
-    const s2 = wb.getWorksheet("Expenses & Settlements");
+    const s2 = wb.getWorksheet("Expenses & Salaries");
+    expect(s2).toBeTruthy();
     const notes = [];
-    s2.eachRow((row) => notes.push(String(row.getCell(8).value || "")));
+    s2.eachRow((row) => notes.push(String(row.getCell(10).value || "")));
     expect(notes.some((n) => n === "'=SUM(1+1)")).toBe(true);
     expect(notes.some((n) => n.includes("Block B only expense"))).toBe(false);
   });

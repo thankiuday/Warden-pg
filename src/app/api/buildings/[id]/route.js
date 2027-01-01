@@ -74,6 +74,9 @@ export async function PATCH(request, context) {
     if (parsed.electricitySharingPolicy !== undefined) {
       building.electricitySharingPolicy = parsed.electricitySharingPolicy;
     }
+    if (parsed.utilityBillingCycle !== undefined) {
+      building.utilityBillingCycle = parsed.utilityBillingCycle;
+    }
     if (parsed.electricityRateRupees !== undefined) {
       building.electricityRatePerUnitPaise =
         parsed.electricityRateRupees === null || parsed.electricityRateRupees === ""

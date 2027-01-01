@@ -368,7 +368,7 @@ describe("Multi-Building Hierarchy (Building -> Floor -> Room -> Bed)", () => {
       floor: 1,
       roomNumber: "101",
       sharingType: "DOUBLE",
-      roomType: "NON_AC",
+      roomType: "AC",
       baseRent: 750000,
     });
     await RoomBed.create([

@@ -39,6 +39,7 @@ const LedgerEntrySchema = new mongoose.Schema(
     accountBucket: { type: String, enum: ACCOUNT_BUCKETS, required: true, default: "GENERAL" },
 
     tenantId: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+    buildingId: { type: mongoose.Schema.Types.ObjectId, ref: "Building", default: null },
     staffId: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
     claimId: { type: mongoose.Schema.Types.ObjectId, ref: "PaymentClaim", default: null },
     expenseId: { type: mongoose.Schema.Types.ObjectId, ref: "Expense", default: null },
@@ -88,6 +89,7 @@ LedgerEntrySchema.pre("findOneAndDelete", blockMutation);
 LedgerEntrySchema.index({ txRef: 1 }, { unique: true });
 LedgerEntrySchema.index({ tenantId: 1, occurredAt: -1 });
 LedgerEntrySchema.index({ billingMonth: 1, type: 1 });
+LedgerEntrySchema.index({ buildingId: 1, billingMonth: 1, type: 1 });
 LedgerEntrySchema.index({ accountBucket: 1, occurredAt: -1 });
 LedgerEntrySchema.index(
   { claimId: 1, type: 1 },

@@ -1,7 +1,10 @@
+import { after } from "next/server";
 import mongoose from "mongoose";
 import { AppError, handleApiError, okResponse } from "@/lib/apiResponse.js";
 import { recordAuditLog } from "@/lib/audit.js";
 import { connectDB } from "@/lib/db.js";
+import { getEnv } from "@/lib/env.js";
+import { processOutboxBatch } from "@/lib/mailer.js";
 import { requireRole } from "@/lib/rbac.js";
 import { getOrCreatePgSettings } from "@/lib/services/settingsService.js";
 import { queueRentInvoiceEmail } from "@/lib/services/rentEmailService.js";
@@ -72,9 +75,22 @@ export async function POST(request) {
       request,
     });
 
+    if (getEnv().isVercel) {
+      after(async () => {
+        try {
+          await connectDB();
+          await processOutboxBatch({ limit: 5 });
+        } catch (err) {
+          console.error("[VERCEL_AFTER_OUTBOX_ERR]", err?.message);
+        }
+      });
+    }
+
     return okResponse(
       { outboxId: String(res.outbox._id), to: tenant.email, stage },
-      `Rent email queued for ${tenant.email}. Worker delivers within 1 minute.`
+      getEnv().isVercel
+        ? `Rent email queued for ${tenant.email}. Delivery starts immediately.`
+        : `Rent email queued for ${tenant.email}. Worker delivers within 1 minute.`
     );
   } catch (err) {
     return handleApiError(err);

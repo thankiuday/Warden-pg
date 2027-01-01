@@ -54,6 +54,10 @@ const TicketSchema = new mongoose.Schema(
     resolvedAt: { type: Date, default: null },
     reopenedAt: { type: Date, default: null },
 
+    rating: { type: Number, min: 1, max: 5, default: null },
+    ratingComment: { type: String, trim: true, maxlength: 300, default: "" },
+    ratedAt: { type: Date, default: null },
+
     history: { type: [TicketHistorySchema], default: [] },
   },
   {

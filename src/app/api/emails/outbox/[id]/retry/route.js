@@ -1,7 +1,10 @@
+import { after } from "next/server";
 import mongoose from "mongoose";
 import { AppError, handleApiError, okResponse } from "@/lib/apiResponse.js";
 import { recordAuditLog } from "@/lib/audit.js";
 import { connectDB } from "@/lib/db.js";
+import { getEnv } from "@/lib/env.js";
+import { processOutboxBatch } from "@/lib/mailer.js";
 import { requireRole } from "@/lib/rbac.js";
 import { NotificationOutbox } from "@/models/index.js";
 
@@ -56,6 +59,17 @@ export async function POST(request, context) {
       summary: `Re-queued failed email to ${item.recipientEmail} (${item.template})`,
       request,
     });
+
+    if (getEnv().isVercel) {
+      after(async () => {
+        try {
+          await connectDB();
+          await processOutboxBatch({ limit: 5 });
+        } catch (err) {
+          console.error("[VERCEL_AFTER_OUTBOX_ERR]", err?.message);
+        }
+      });
+    }
 
     return okResponse({ id: String(item._id) }, `Re-queued email to ${item.recipientEmail}`);
   } catch (err) {

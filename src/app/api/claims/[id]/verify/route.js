@@ -1,3 +1,7 @@
+import { after } from "next/server";
+import { connectDB } from "@/lib/db.js";
+import { getEnv } from "@/lib/env.js";
+import { processOutboxBatch } from "@/lib/mailer.js";
 import { handleApiError, okResponse } from "@/lib/apiResponse.js";
 import { requireRole } from "@/lib/rbac.js";
 import { verifyDecisionSchema } from "@/lib/validators.js";
@@ -17,6 +21,17 @@ export async function POST(request, context) {
       rejectionReason,
       request,
     });
+
+    if (getEnv().isVercel) {
+      after(async () => {
+        try {
+          await connectDB();
+          await processOutboxBatch({ limit: 5 });
+        } catch (err) {
+          console.error("[VERCEL_AFTER_OUTBOX_ERR]", err?.message);
+        }
+      });
+    }
 
     return okResponse(
       result,

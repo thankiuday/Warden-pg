@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Autocomplete,
@@ -72,6 +73,7 @@ export function OccupancyManager({ role = "OWNER", onDataChange = null }) {
   const { showToast } = useToast();
   const [beds, setBeds] = useState([]);
   const [buildings, setBuildings] = useState([]);
+  const [payByTenant, setPayByTenant] = useState({});
   const [buildingFilter, setBuildingFilter] = useState("ALL");
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState("ALL");
@@ -127,9 +129,15 @@ export function OccupancyManager({ role = "OWNER", onDataChange = null }) {
 
   const loadBeds = useCallback(async () => {
     try {
-      const res = await apiFetch("/api/rooms");
+      const [res, psRes] = await Promise.all([
+        apiFetch("/api/rooms"),
+        apiFetch("/api/tenants/payment-summary").catch(() => null),
+      ]);
       setBeds(res.beds || []);
       setBuildings(res.buildings || []);
+      const map = {};
+      for (const t of psRes?.tenants || []) map[String(t.tenantId)] = t;
+      setPayByTenant(map);
     } catch (err) {
       showToast(err.message, "error");
     } finally {
@@ -481,27 +489,29 @@ export function OccupancyManager({ role = "OWNER", onDataChange = null }) {
   };
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="font-display text-xl font-bold text-foreground">
-            Visual Occupancy &amp; Tenants
-          </h1>
+    <div className="space-y-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="hidden lg:block">
+          <h2 className="font-display text-lg font-bold text-foreground">
+            Bed Map &amp; Occupancy
+          </h2>
           <p className="text-xs text-muted-foreground">
-            Floor → Room → Bed hierarchy, reservations, onboarding stepper, and settlements
+            Tap any bed to onboard, reserve, shift, or settle checkout
           </p>
         </div>
-        <Toolbar aria-label="Occupancy actions" className="flex flex-wrap items-center gap-2">
-          <AppSegmentedControl
-            ariaLabel="Occupancy View"
-            value={viewMode}
-            onValueChange={(v) => setViewMode(v || "GRID")}
-            options={[
-              { value: "GRID", label: "Cards" },
-              { value: "TREE", label: "Tree" },
-            ]}
-          />
-          <Button onClick={() => setAddBedOpen(true)}>
+        <Toolbar aria-label="Occupancy actions" className="flex w-full items-center justify-between gap-2 lg:w-auto">
+          <div className="hidden sm:block">
+            <AppSegmentedControl
+              ariaLabel="Occupancy View"
+              value={viewMode}
+              onValueChange={(v) => setViewMode(v || "GRID")}
+              options={[
+                { value: "GRID", label: "Cards" },
+                { value: "TREE", label: "Tree" },
+              ]}
+            />
+          </div>
+          <Button onClick={() => setAddBedOpen(true)} className="w-full sm:w-auto">
             <Plus className="h-4 w-4" aria-hidden="true" />
             Add Room / Bed
           </Button>
@@ -728,6 +738,26 @@ export function OccupancyManager({ role = "OWNER", onDataChange = null }) {
                                     ? `Reserved: ${bed.reservedForName}`
                                     : "Available")}
                               </p>
+                              {bed.currentTenant && payByTenant[String(bed.currentTenant._id)] ? (() => {
+                                const pt = payByTenant[String(bed.currentTenant._id)];
+                                return (
+                                  <p
+                                    className={`mt-0.5 truncate text-[10px] font-bold ${
+                                      pt.actionableDuePaise > 0
+                                        ? "text-danger"
+                                        : pt.pendingProofTotalPaise > 0
+                                          ? "text-info"
+                                          : "text-success"
+                                    }`}
+                                  >
+                                    {pt.actionableDuePaise > 0
+                                      ? `Due ${formatINR(pt.actionableDuePaise)}`
+                                      : pt.pendingProofTotalPaise > 0
+                                        ? "Proof pending"
+                                        : "Paid"}
+                                  </p>
+                                );
+                              })() : null}
                             </HoverCardTrigger>
                             <HoverCardContent
                               sideOffset={6}
@@ -906,6 +936,15 @@ export function OccupancyManager({ role = "OWNER", onDataChange = null }) {
                   {formatDateDDMMMYYYY(selectedBed.currentTenant.joiningDate)}
                 </p>
 
+                {role === "OWNER" && (
+                  <Link
+                    href={`/owner/billing?q=${encodeURIComponent(selectedBed.currentTenant.name || "")}`}
+                    className="inline-flex min-h-[38px] w-full items-center justify-center rounded-xl bg-primary-soft px-3 text-xs font-bold text-primary hover:bg-primary/15"
+                  >
+                    View Rent, AC &amp; Deposit Payments →
+                  </Link>
+                )}
+
                 <div className="grid grid-cols-2 gap-2 pt-2">
                   <Button
                     variant="secondary"
@@ -1038,6 +1077,7 @@ export function OccupancyManager({ role = "OWNER", onDataChange = null }) {
               id="add-floor"
               name="floor"
               label="Floor (0=Ground)"
+              placeholder="e.g. 1"
               min={0}
               max={25}
               value={newFloor}
@@ -1091,6 +1131,7 @@ export function OccupancyManager({ role = "OWNER", onDataChange = null }) {
             id="add-rent"
             name="baseRentRupees"
             label="Base Monthly Rent (INR)"
+            placeholder="e.g. 8000"
             min={0}
             step={500}
             value={newRent}
@@ -1114,6 +1155,7 @@ export function OccupancyManager({ role = "OWNER", onDataChange = null }) {
             id="res-name"
             name="reservedForName"
             label="Prospective Tenant Name"
+            placeholder="Full name"
             value={resName}
             onValueChange={setResName}
             required
@@ -1122,6 +1164,7 @@ export function OccupancyManager({ role = "OWNER", onDataChange = null }) {
             id="res-phone"
             name="reservedForPhone"
             label="10-Digit Mobile"
+            placeholder="e.g. 9876543210"
             maxLength={10}
             inputMode="numeric"
             value={resPhone}
@@ -1133,6 +1176,7 @@ export function OccupancyManager({ role = "OWNER", onDataChange = null }) {
               id="res-adv"
               name="advanceAmountRupees"
               label="Advance Received (INR)"
+              placeholder="e.g. 2000"
               min={0}
               step={500}
               value={resAdvance}
@@ -1211,6 +1255,7 @@ export function OccupancyManager({ role = "OWNER", onDataChange = null }) {
               id="sh-rent"
               name="newMonthlyRentRupees"
               label="New Monthly Rent (INR)"
+              placeholder="e.g. 8500"
               min={0}
               step={100}
               value={shiftRent}
@@ -1221,6 +1266,7 @@ export function OccupancyManager({ role = "OWNER", onDataChange = null }) {
             id="sh-reason"
             name="reason"
             label="Reason"
+            placeholder="e.g. Moved to AC room / lower floor"
             value={shiftReason}
             onValueChange={setShiftReason}
           />
@@ -1274,6 +1320,7 @@ export function OccupancyManager({ role = "OWNER", onDataChange = null }) {
                 id="co-adv"
                 name="advanceAdjustmentRupees"
                 label="Advance Adjustment (INR)"
+                placeholder="0"
                 min={0}
                 value={coAdv}
                 onChange={(e) => setCoAdv(e.target.value)}
@@ -1283,6 +1330,7 @@ export function OccupancyManager({ role = "OWNER", onDataChange = null }) {
               id="co-dmg"
               name="damagesRupees"
               label="Approved Damages (INR)"
+              placeholder="0"
               min={0}
               value={coDamages}
               onChange={(e) => setCoDamages(e.target.value)}
@@ -1291,6 +1339,7 @@ export function OccupancyManager({ role = "OWNER", onDataChange = null }) {
               id="co-pen"
               name="noticePenaltyRupees"
               label="Notice Penalty (INR)"
+              placeholder="0"
               min={0}
               value={coPenalty}
               onChange={(e) => setCoPenalty(e.target.value)}
@@ -1412,6 +1461,7 @@ export function OccupancyManager({ role = "OWNER", onDataChange = null }) {
                     id="co-utr"
                     name="refundUtr"
                     label="Refund UTR / Reference (optional)"
+                    placeholder="e.g. 12-digit UPI / bank UTR"
                     value={coUtr}
                     onValueChange={setCoUtr}
                   />
@@ -1430,6 +1480,7 @@ export function OccupancyManager({ role = "OWNER", onDataChange = null }) {
             id="co-notes"
             name="notes"
             label="Settlement / Discussion Notes"
+            placeholder="e.g. Keys handed over, room inspected OK"
             value={coNotes}
             onValueChange={setCoNotes}
           />
@@ -1451,6 +1502,7 @@ export function OccupancyManager({ role = "OWNER", onDataChange = null }) {
             id="pin-reset-input"
             name="newPin"
             label="New 4-Digit PIN"
+            placeholder="Enter 4-digit PIN"
             maxLength={4}
             inputMode="numeric"
             value={resetPinVal}

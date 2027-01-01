@@ -1,0 +1,23 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "nextjs",
+  "regions": ["bom1"],
+  "crons": [
+    {
+      "path": "/api/cron/daily-reminders",
+      "schedule": "30 3 * * *"
+    },
+    {
+      "path": "/api/cron/account-purge",
+      "schedule": "0 4 * * *"
+    },
+    {
+      "path": "/api/cron/outbox",
+      "schedule": "30 4 * * *"
+    },
+    {
+      "path": "/api/cron/month-end-archival",
+      "schedule": "0 17 28-31 * *"
+    }
+  ]
+}

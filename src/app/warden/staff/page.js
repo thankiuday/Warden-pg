@@ -1,133 +1,162 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { PhoneCall } from "lucide-react";
+import { Switch } from "@/components/keyframery/switch";
 import { PageHeader } from "@/components/layout/PageHeader.jsx";
 import { apiFetch } from "@/components/ui/ApiClient.js";
 import { useToast } from "@/components/ui/ClientProviders.jsx";
+import { EmptyState, ErrorState } from "@/components/ui/Primitives.jsx";
 import {
-  Card,
-  ConfirmDialog,
-  EmptyState,
-  ErrorState,
-  SkeletonCard,
-  StatusPill,
-} from "@/components/ui/Primitives.jsx";
+  FeedSkeleton,
+  GroupedListSection,
+  PullToRefresh,
+  StaffContactRow,
+  triggerHaptic,
+} from "@/components/ui/mobile";
 
 export default function WardenStaffPage() {
   const { showToast } = useToast();
   const [staff, setStaff] = useState([]);
   const [loadingStaff, setLoadingStaff] = useState(true);
   const [staffError, setStaffError] = useState(null);
-  const [toggleTarget, setToggleTarget] = useState(null);
-  const [toggling, setToggling] = useState(false);
+  const [busyId, setBusyId] = useState(null);
 
-  const loadStaff = useCallback(() => {
+  const loadStaff = useCallback(async () => {
     setLoadingStaff(true);
     setStaffError(null);
-    apiFetch("/api/staff")
-      .then((res) => setStaff(res.contacts || []))
-      .catch((err) => setStaffError(err.message || "Could not load staff contacts."))
-      .finally(() => setLoadingStaff(false));
+    try {
+      const res = await apiFetch("/api/staff");
+      setStaff(res.contacts || []);
+    } catch (err) {
+      setStaffError(err.message || "Could not load staff contacts.");
+    } finally {
+      setLoadingStaff(false);
+    }
   }, []);
 
   useEffect(() => {
     loadStaff();
   }, [loadStaff]);
 
-  const confirmToggleStatus = async () => {
-    if (!toggleTarget) return;
-    const next = toggleTarget.status === "AVAILABLE" ? "ON_LEAVE" : "AVAILABLE";
-    setToggling(true);
+  const applyStatus = async (person, nextStatus, isUndo = false) => {
+    const prevStatus = person.status;
+    setBusyId(person._id);
+    // Optimistic update for instant native feel
+    setStaff((prev) =>
+      prev.map((s) => (s._id === person._id ? { ...s, status: nextStatus } : s))
+    );
+    triggerHaptic(8);
     try {
-      await apiFetch(`/api/staff/${toggleTarget._id}`, {
+      await apiFetch(`/api/staff/${person._id}`, {
         method: "PATCH",
-        body: { status: next },
+        body: { status: nextStatus },
       });
-      showToast(`${toggleTarget.name} marked ${next.replace(/_/g, " ")}`);
-      setToggleTarget(null);
-      loadStaff();
+      if (!isUndo) {
+        showToast(
+          `${person.name} marked ${nextStatus === "AVAILABLE" ? "Available" : "On Leave"}`,
+          "success",
+          {
+            action: {
+              label: "Undo",
+              onAction: () => applyStatus({ ...person, status: nextStatus }, prevStatus, true),
+            },
+          }
+        );
+      } else {
+        showToast("Availability restored", "info");
+      }
     } catch (err) {
+      // Revert optimistic update on failure
+      setStaff((prev) =>
+        prev.map((s) => (s._id === person._id ? { ...s, status: prevStatus } : s))
+      );
       showToast(err.message, "error");
     } finally {
-      setToggling(false);
+      setBusyId(null);
     }
   };
 
-  return (
-    <div className="space-y-5">
-      <PageHeader
-        title="Staff Directory & Availability"
-        description="Call PG staff or toggle live Available / On Leave status for residents."
-      />
+  const available = useMemo(
+    () => staff.filter((s) => s.status === "AVAILABLE"),
+    [staff]
+  );
+  const onLeave = useMemo(
+    () => staff.filter((s) => s.status !== "AVAILABLE"),
+    [staff]
+  );
 
-      {loadingStaff ? (
-        <SkeletonCard lines={3} />
-      ) : staffError ? (
-        <ErrorState
-          title="Could not load staff contacts"
-          message={staffError}
-          onRetry={loadStaff}
-        />
-      ) : staff.length === 0 ? (
-        <EmptyState
-          icon={PhoneCall}
-          title="No staff contacts yet"
-          description="The Owner can publish Warden, Cook, and Maintenance contacts in PG Settings."
-        />
-      ) : (
-        <div className="grid gap-3 sm:grid-cols-2">
-          {staff.map((c) => (
-            <Card key={c._id} className="flex flex-wrap items-center justify-between gap-2">
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <p className="truncate text-sm font-semibold text-foreground">{c.name}</p>
-                  <StatusPill status={c.status} />
-                </div>
-                <p className="tabular-nums text-xs text-muted-foreground">
-                  {c.customTitle || c.role} · {c.callNumber}
-                </p>
-              </div>
-              <div className="flex shrink-0 items-center gap-2">
-                {c.callNumber && (
-                  <a
-                    href={`tel:${c.callNumber}`}
-                    aria-label={`Call ${c.name}`}
-                    className="flex h-11 w-11 items-center justify-center rounded-xl border border-border bg-surface text-foreground transition hover:bg-muted"
+  const renderGroup = (title, list) =>
+    list.length > 0 ? (
+      <GroupedListSection title={`${title} (${list.length})`}>
+        {list.map((c) => {
+          const isAvail = c.status === "AVAILABLE";
+          return (
+            <StaffContactRow
+              key={c._id}
+              name={c.name}
+              role={c.customTitle || c.role}
+              dutyHours={c.callNumber}
+              phone={c.callNumber}
+              availability={c.status}
+              trailing={
+                <div className="flex items-center gap-2 pl-1">
+                  <span
+                    className={`hidden text-[11px] font-bold sm:inline ${
+                      isAvail ? "text-success" : "text-danger"
+                    }`}
                   >
-                    <PhoneCall className="h-4 w-4" aria-hidden="true" />
-                  </a>
-                )}
-                <button
-                  type="button"
-                  aria-label={`Mark ${c.name} as ${c.status === "AVAILABLE" ? "on leave" : "available"}`}
-                  onClick={() => setToggleTarget(c)}
-                  className="inline-flex min-h-[44px] items-center rounded-xl border border-border bg-surface px-3 text-xs font-semibold text-foreground transition hover:bg-muted"
-                >
-                  {c.status === "AVAILABLE" ? "Mark On Leave" : "Mark Available"}
-                </button>
-              </div>
-            </Card>
-          ))}
-        </div>
-      )}
+                    {isAvail ? "Available" : "On Leave"}
+                  </span>
+                  <Switch
+                    checked={isAvail}
+                    disabled={busyId === c._id}
+                    aria-label={`Toggle availability for ${c.name}`}
+                    onCheckedChange={(checked) =>
+                      applyStatus(c, checked ? "AVAILABLE" : "ON_LEAVE")
+                    }
+                  />
+                </div>
+              }
+            />
+          );
+        })}
+      </GroupedListSection>
+    ) : null;
 
-      <ConfirmDialog
-        open={Boolean(toggleTarget)}
-        onClose={() => setToggleTarget(null)}
-        title={`Update Availability for ${toggleTarget?.name || ""}?`}
-        message={
-          toggleTarget
-            ? `Switch ${toggleTarget.name} from ${toggleTarget.status.replace(/_/g, " ")} to ${
-                toggleTarget.status === "AVAILABLE" ? "ON LEAVE" : "AVAILABLE"
-              }? Tenants will see this status immediately.`
-            : ""
-        }
-        confirmLabel={toggleTarget?.status === "AVAILABLE" ? "Mark On Leave" : "Mark Available"}
-        variant="primary"
-        loading={toggling}
-        onConfirm={confirmToggleStatus}
-      />
-    </div>
+  return (
+    <PullToRefresh onRefresh={loadStaff}>
+      <div className="mx-auto max-w-2xl space-y-4">
+        <PageHeader
+          title="Staff Directory & Availability"
+          description="Call PG staff or toggle live Available / On Leave status for residents."
+        />
+
+        <p className="px-1 text-xs text-muted-foreground lg:hidden">
+          Toggle switch to update live status shown to residents.
+        </p>
+
+        {loadingStaff ? (
+          <FeedSkeleton rows={4} withChips={false} />
+        ) : staffError ? (
+          <ErrorState
+            title="Could not load staff contacts"
+            message={staffError}
+            onRetry={loadStaff}
+          />
+        ) : staff.length === 0 ? (
+          <EmptyState
+            icon={PhoneCall}
+            title="No staff contacts yet"
+            description="The Owner can publish Warden, Cook, and Maintenance contacts in PG Settings."
+          />
+        ) : (
+          <div className="space-y-4">
+            {renderGroup("Available", available)}
+            {renderGroup("On Leave", onLeave)}
+          </div>
+        )}
+      </div>
+    </PullToRefresh>
   );
 }

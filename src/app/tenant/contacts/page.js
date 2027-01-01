@@ -1,20 +1,20 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Building2, Copy, MessageCircle, PhoneCall, ShieldCheck, Wifi } from "lucide-react";
+import { Building2, MessageCircle, PhoneCall, ShieldAlert, ShieldCheck } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader.jsx";
 import { apiFetch } from "@/components/ui/ApiClient.js";
 import { useToast } from "@/components/ui/ClientProviders.jsx";
+import { AppAccordion, EmptyState, ErrorState } from "@/components/ui/Primitives.jsx";
 import {
-  AppAccordion,
-  AppAvatar,
-  Card,
-  EmptyState,
-  ErrorState,
-  PasswordField,
-  SkeletonCard,
-  StatusPill,
-} from "@/components/ui/Primitives.jsx";
+  CopyChipButton,
+  FeedSkeleton,
+  GroupedList,
+  GroupedListSection,
+  PullToRefresh,
+  StaffContactRow,
+  WifiCredentialCard,
+} from "@/components/ui/mobile";
 
 export default function TenantContactsPage() {
   const { showToast } = useToast();
@@ -24,17 +24,23 @@ export default function TenantContactsPage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
 
-  const loadContacts = useCallback(() => {
+  const loadContacts = useCallback(async () => {
     setLoading(true);
     setLoadError(null);
-    Promise.all([apiFetch("/api/staff"), apiFetch("/api/settings"), apiFetch("/api/auth/me")])
-      .then(([sRes, cfgRes, meRes]) => {
-        setContacts(sRes.contacts || []);
-        setSettings(cfgRes.settings || null);
-        setMe(meRes.user || null);
-      })
-      .catch((err) => setLoadError(err.message || "Could not load contacts."))
-      .finally(() => setLoading(false));
+    try {
+      const [sRes, cfgRes, meRes] = await Promise.all([
+        apiFetch("/api/staff"),
+        apiFetch("/api/settings"),
+        apiFetch("/api/auth/me"),
+      ]);
+      setContacts(sRes.contacts || []);
+      setSettings(cfgRes.settings || null);
+      setMe(meRes.user || null);
+    } catch (err) {
+      setLoadError(err.message || "Could not load contacts.");
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -50,22 +56,38 @@ export default function TenantContactsPage() {
     return `https://wa.me/${e164}?text=${msg}`;
   };
 
+  const fullAddress = [settings?.address, settings?.city].filter(Boolean).join(", ");
+
   return (
-    <>
-      <div className="space-y-6">
+    <PullToRefresh onRefresh={loadContacts}>
+      <div className="mx-auto max-w-2xl space-y-5">
         <PageHeader
           title="Staff Directory & House Info"
           description="Verified PG contacts, Wi-Fi credentials, and house rules."
         />
 
         {loading ? (
-          <SkeletonCard lines={4} />
+          <FeedSkeleton rows={4} withChips={false} />
         ) : loadError ? (
           <ErrorState title="Could not load contacts" message={loadError} onRetry={loadContacts} />
         ) : (
           <>
-            <section className="space-y-2.5">
-              <h2 className="font-display text-sm font-bold text-foreground">Staff Contacts</h2>
+            {/* Airbnb-style Wi-Fi Credential Pass */}
+            {settings && (settings.wifiSsid || settings.wifiPassword) && (
+              <div id="house" className="scroll-mt-20">
+                <WifiCredentialCard
+                  ssid={settings.wifiSsid}
+                  password={settings.wifiPassword}
+                  onCopied={(msg) => showToast(msg)}
+                />
+              </div>
+            )}
+
+            {/* Grouped Staff Directory */}
+            <section className="space-y-2">
+              <h2 className="px-1 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                Staff Directory
+              </h2>
               {contacts.length === 0 ? (
                 <EmptyState
                   icon={PhoneCall}
@@ -73,169 +95,123 @@ export default function TenantContactsPage() {
                   description="Property Owner can add Warden, Cook, and Maintenance contacts."
                 />
               ) : (
-                <div className="grid gap-3 sm:grid-cols-2">
-                  {contacts.map((c) => (
-                    <Card key={c._id}>
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="flex items-center gap-2.5">
-                          <AppAvatar name={c.name} sizeClass="h-10 w-10" />
-                          <div>
-                            <h3 className="font-display text-base font-bold text-foreground">
-                              {c.name}
-                            </h3>
-                            <p className="text-xs font-medium text-muted-foreground">
-                              {c.customTitle || c.role} · {c.dutyHours}
-                            </p>
+                <GroupedList>
+                  {contacts.map((c) => {
+                    const showCall = c.allowCall && c.callNumber;
+                    const showWa = c.allowWhatsapp && (c.whatsappNumber || c.callNumber);
+                    return (
+                      <StaffContactRow
+                        key={c._id}
+                        name={c.name}
+                        role={c.customTitle || c.role}
+                        dutyHours={c.dutyHours}
+                        phone={showCall ? c.callNumber : ""}
+                        availability={c.status}
+                        trailing={
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            {showCall && (
+                              <a
+                                href={`tel:${c.callNumber}`}
+                                aria-label={`Call ${c.name}`}
+                                className="tap-press flex h-10 w-10 items-center justify-center rounded-full bg-primary-soft text-primary"
+                              >
+                                <PhoneCall className="h-4 w-4" aria-hidden="true" />
+                              </a>
+                            )}
+                            {showWa && (
+                              <a
+                                href={buildWhatsappHref(c.whatsappNumber || c.callNumber, c.name)}
+                                target="_blank"
+                                rel="noreferrer"
+                                aria-label={`WhatsApp ${c.name}`}
+                                className="tap-press flex h-10 w-10 items-center justify-center rounded-full bg-success-soft text-success"
+                              >
+                                <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                              </a>
+                            )}
                           </div>
-                        </div>
-                        <StatusPill status={c.status} />
-                      </div>
-                      <div className="mt-3 flex gap-2">
-                        {c.allowCall && c.callNumber && (
-                          <a
-                            href={`tel:${c.callNumber}`}
-                            className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-border bg-surface px-3 py-2 text-xs font-semibold text-foreground hover:bg-muted/60"
-                          >
-                            <PhoneCall className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                            Call
-                          </a>
-                        )}
-                        {c.allowWhatsapp && (c.whatsappNumber || c.callNumber) && (
-                          <a
-                            href={buildWhatsappHref(c.whatsappNumber || c.callNumber, c.name)}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-success px-3 py-2 text-xs font-semibold text-white hover:opacity-90"
-                          >
-                            <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                            WhatsApp
-                          </a>
-                        )}
-                      </div>
-                    </Card>
-                  ))}
-                </div>
+                        }
+                      />
+                    );
+                  })}
+                </GroupedList>
               )}
             </section>
 
+            {/* House Address & Emergency */}
             {settings && (
-              <section id="house" className="space-y-3">
-                <h2 className="font-display text-sm font-bold text-foreground">
-                  House Information
-                </h2>
-
+              <GroupedListSection title="Property & Safety">
                 {settings.building && (
-                  <Card className="flex items-start gap-3">
+                  <div className="flex items-start gap-3 p-3.5 sm:p-4">
                     <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary">
                       <Building2 className="h-5 w-5" aria-hidden="true" />
                     </div>
-                    <div className="min-w-0">
-                      <h3 className="font-display text-sm font-bold text-foreground">
+                    <div className="min-w-0 flex-1">
+                      <p className="font-display text-sm font-bold text-foreground">
                         {settings.building.name}
-                      </h3>
-                      <p className="text-xs text-muted-foreground">
-                        {[settings.address, settings.city].filter(Boolean).join(", ") ||
-                          "Property address not configured"}
-                        {me?.roomNumber
-                          ? ` · Room ${me.roomNumber} Bed ${me.bedNumber || "-"}`
-                          : ""}
+                      </p>
+                      <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+                        {fullAddress || "Property address not configured"}
+                        {me?.roomNumber ? ` · Room ${me.roomNumber} Bed ${me.bedNumber || "-"}` : ""}
                       </p>
                     </div>
-                  </Card>
-                )}
-
-                <Card>
-                  <div className="flex items-center gap-2 text-sm font-bold text-foreground">
-                    <Wifi className="h-4 w-4 text-primary" aria-hidden="true" />
-                    <span>Wi-Fi Access</span>
-                  </div>
-                  <div className="mt-3 grid gap-3 text-xs sm:grid-cols-2">
-                    <div className="flex items-center justify-between gap-2 rounded-xl bg-background p-3">
-                      <div className="min-w-0">
-                        <span className="text-muted-foreground">Network Name (SSID)</span>
-                        <p className="mt-1 truncate text-sm font-semibold text-foreground">
-                          {settings.wifiSsid || "Ask Warden"}
-                        </p>
-                      </div>
-                      {settings.wifiSsid && (
-                        <button
-                          type="button"
-                          aria-label="Copy Wi-Fi network name"
-                          onClick={async () => {
-                            try {
-                              await navigator.clipboard.writeText(settings.wifiSsid);
-                              showToast("Wi-Fi name copied");
-                            } catch {
-                              showToast(`Copy manually: ${settings.wifiSsid}`, "info");
-                            }
-                          }}
-                          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-border bg-surface text-foreground hover:bg-muted"
-                        >
-                          <Copy className="h-4 w-4" aria-hidden="true" />
-                        </button>
-                      )}
-                    </div>
-                    {settings.wifiPassword ? (
-                      <div className="flex items-end gap-2">
-                        <div className="min-w-0 flex-1">
-                          <PasswordField
-                            id="wifi-pass"
-                            label="Wi-Fi Password"
-                            value={settings.wifiPassword}
-                            readOnly
-                          />
-                        </div>
-                        <button
-                          type="button"
-                          aria-label="Copy Wi-Fi password"
-                          onClick={async () => {
-                            try {
-                              await navigator.clipboard.writeText(settings.wifiPassword);
-                              showToast("Wi-Fi password copied");
-                            } catch {
-                              showToast("Copy unavailable on this browser", "info");
-                            }
-                          }}
-                          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-border bg-surface text-foreground hover:bg-muted"
-                        >
-                          <Copy className="h-4 w-4" aria-hidden="true" />
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="rounded-xl bg-background p-3">
-                        <span className="text-muted-foreground">Wi-Fi Password</span>
-                        <p className="mt-1 text-sm font-semibold text-foreground">Ask Warden</p>
-                      </div>
+                    {fullAddress && (
+                      <CopyChipButton
+                        variant="icon"
+                        text={fullAddress}
+                        ariaLabel="Copy PG address"
+                        onCopied={() => showToast("Address copied")}
+                      />
                     )}
                   </div>
-                </Card>
+                )}
 
-                <AppAccordion
-                  defaultValue={["rules"]}
-                  items={[
-                    {
-                      value: "rules",
-                      title: (
-                        <span className="inline-flex items-center gap-2">
-                          <ShieldCheck className="h-4 w-4 text-primary" aria-hidden="true" />
-                          <span>PG Rules &amp; Notice Policy ({settings.noticePeriodDays} days notice)</span>
+                <a
+                  href="tel:112"
+                  className="flex min-h-[58px] items-center gap-3 px-3.5 py-2.5 transition hover:bg-danger-soft/40 sm:px-4"
+                >
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-danger-soft text-danger">
+                    <ShieldAlert className="h-5 w-5" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="font-display text-sm font-bold text-danger">Emergency (112)</p>
+                    <p className="text-xs text-muted-foreground">Police · Ambulance · Fire helpline</p>
+                  </div>
+                  <span className="rounded-full bg-danger-soft px-3 py-1 text-xs font-bold text-danger">
+                    Call
+                  </span>
+                </a>
+              </GroupedListSection>
+            )}
+
+            {/* House Rules (Collapsed by default so screen stays crisp) */}
+            {settings?.houseRules?.length > 0 && (
+              <AppAccordion
+                items={[
+                  {
+                    value: "rules",
+                    title: (
+                      <span className="inline-flex items-center gap-2">
+                        <ShieldCheck className="h-4 w-4 text-primary" aria-hidden="true" />
+                        <span>
+                          House Rules ({settings.noticePeriodDays}d notice)
                         </span>
-                      ),
-                      content: (
-                        <ul className="list-disc space-y-1.5 pl-4 text-xs text-foreground">
-                          {(settings.houseRules || []).map((rule, i) => (
-                            <li key={i}>{rule}</li>
-                          ))}
-                        </ul>
-                      ),
-                    },
-                  ]}
-                />
-              </section>
+                      </span>
+                    ),
+                    content: (
+                      <ul className="list-disc space-y-1.5 pl-4 text-xs text-foreground">
+                        {settings.houseRules.map((rule, i) => (
+                          <li key={i}>{rule}</li>
+                        ))}
+                      </ul>
+                    ),
+                  },
+                ]}
+              />
             )}
           </>
         )}
       </div>
-    </>
+    </PullToRefresh>
   );
 }

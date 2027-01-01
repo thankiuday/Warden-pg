@@ -14,6 +14,7 @@ import {
   StatusPill,
   TextareaField,
 } from "@/components/ui/Primitives.jsx";
+import { SheetFooterBar } from "@/components/ui/mobile";
 import { formatINR } from "@/lib/clientFormat.js";
 
 /**
@@ -182,12 +183,11 @@ export function SoftDeleteAccountSheet({
             onValueChange={setReason}
           />
 
-          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <SheetFooterBar>
             <Button
               variant="secondary"
               disabled={busy}
               onClick={onClose}
-              className="w-full sm:w-auto"
             >
               Cancel
             </Button>
@@ -196,12 +196,12 @@ export function SoftDeleteAccountSheet({
               variant="danger"
               loading={busy}
               disabled={hasUnsettledDeposit && !ackDepositOverride}
-              className="w-full sm:w-auto"
+              className="flex-1"
             >
               <Trash2 className="h-4 w-4" aria-hidden="true" />
-              Move to Deleted Accounts
+              Delete Account
             </Button>
-          </div>
+          </SheetFooterBar>
         </form>
       )}
     </BottomSheet>

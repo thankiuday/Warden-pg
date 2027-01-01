@@ -29,6 +29,8 @@ const RoomBedSchema = new mongoose.Schema(
     reservationNotes: { type: String, trim: true, default: "" },
 
     lastMeterReading: { type: Number, default: 0, min: 0 },
+    expectedVacantDate: { type: Date, default: null },
+    leaveNoticeId: { type: mongoose.Schema.Types.ObjectId, ref: "LeaveNotice", default: null },
   },
   {
     timestamps: true,

@@ -14,6 +14,7 @@ import {
   SelectField,
   TextareaField,
 } from "@/components/ui/Primitives.jsx";
+import { SheetFooterBar } from "@/components/ui/mobile";
 import { suggestBuildingCode } from "@/lib/clientFormat.js";
 
 export function BuildingFormSheet({ open, building = null, onClose, onSaved }) {
@@ -33,6 +34,7 @@ export function BuildingFormSheet({ open, building = null, onClose, onSaved }) {
   const [electricityRateRupees, setElectricityRateRupees] = useState("");
   const [electricityFreeUnitsPerRoom, setElectricityFreeUnitsPerRoom] = useState("");
   const [electricitySharingPolicy, setElectricitySharingPolicy] = useState("");
+  const [utilityBillingCycle, setUtilityBillingCycle] = useState("BI_MONTHLY");
   const [houseRulesText, setHouseRulesText] = useState("");
   const [notes, setNotes] = useState("");
   const [busy, setBusy] = useState(false);
@@ -63,6 +65,7 @@ export function BuildingFormSheet({ open, building = null, onClose, onSaved }) {
           : ""
       );
       setElectricitySharingPolicy(building.electricitySharingPolicy || "");
+      setUtilityBillingCycle(building.utilityBillingCycle || "BI_MONTHLY");
       setHouseRulesText((building.houseRules || []).join("\n"));
       setNotes(building.notes || "");
     } else {
@@ -79,6 +82,7 @@ export function BuildingFormSheet({ open, building = null, onClose, onSaved }) {
       setElectricityRateRupees("");
       setElectricityFreeUnitsPerRoom("");
       setElectricitySharingPolicy("");
+      setUtilityBillingCycle("BI_MONTHLY");
       setHouseRulesText("");
       setNotes("");
     }
@@ -107,6 +111,7 @@ export function BuildingFormSheet({ open, building = null, onClose, onSaved }) {
         electricityFreeUnitsPerRoom:
           electricityFreeUnitsPerRoom === "" ? null : Number(electricityFreeUnitsPerRoom),
         electricitySharingPolicy,
+        utilityBillingCycle,
         houseRules: houseRulesText
           .split("\n")
           .map((x) => x.trim())
@@ -182,29 +187,66 @@ export function BuildingFormSheet({ open, building = null, onClose, onSaved }) {
           />
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2">
-          <NumberField
-            id="bld-floors"
-            name="totalFloors"
-            label="Total Floors (incl. Ground)"
-            min={1}
-            max={30}
-            value={totalFloors}
-            onChange={(e) => setTotalFloors(e.target.value)}
-            required
-          />
-          <SelectField
-            id="bld-gender"
-            name="genderPolicy"
-            label="Resident Type"
-            value={genderPolicy}
-            onValueChange={setGenderPolicy}
-            items={[
-              { value: "CO_LIVING", label: "Co-Living (All)" },
-              { value: "BOYS", label: "Boys PG" },
-              { value: "GIRLS", label: "Girls PG" },
-            ]}
-          />
+        <div className="space-y-3">
+          <div className="space-y-1.5">
+            <span className="block text-sm font-semibold text-foreground">Resident Type</span>
+            <div className="grid grid-cols-3 gap-1.5 rounded-2xl border border-border/70 bg-muted/70 p-1">
+              {[
+                { value: "CO_LIVING", label: "Co-Living" },
+                { value: "BOYS", label: "Boys PG" },
+                { value: "GIRLS", label: "Girls PG" },
+              ].map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => setGenderPolicy(opt.value)}
+                  className={`tap-press min-h-[38px] rounded-xl text-xs font-bold transition ${
+                    genderPolicy === opt.value
+                      ? "bg-surface text-foreground shadow-sm ring-1 ring-border/70"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <NumberField
+              id="bld-floors"
+              name="totalFloors"
+              label="Total Floors (incl. Ground)"
+              placeholder="e.g. 4"
+              min={1}
+              max={30}
+              withSteppers
+              value={totalFloors}
+              onChange={(e) => setTotalFloors(e.target.value)}
+              required
+            />
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                { label: "G+1 (2)", val: "2" },
+                { label: "G+2 (3)", val: "3" },
+                { label: "G+3 (4)", val: "4" },
+                { label: "G+4 (5)", val: "5" },
+              ].map((p) => (
+                <button
+                  key={p.val}
+                  type="button"
+                  onClick={() => setTotalFloors(p.val)}
+                  className={`tap-press rounded-full border px-3 py-1 text-[11px] font-semibold ${
+                    String(totalFloors) === p.val
+                      ? "border-primary bg-primary-soft text-primary"
+                      : "border-border bg-background text-muted-foreground"
+                  }`}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
 
         <InputField
@@ -250,6 +292,7 @@ export function BuildingFormSheet({ open, building = null, onClose, onSaved }) {
                       id="bld-wifi"
                       name="wifiSsid"
                       label="Wi-Fi Name (SSID)"
+                      placeholder="e.g. BlockA_WiFi"
                       value={wifiSsid}
                       onValueChange={setWifiSsid}
                     />
@@ -257,6 +300,7 @@ export function BuildingFormSheet({ open, building = null, onClose, onSaved }) {
                       id="bld-wifipass"
                       name="wifiPassword"
                       label="Wi-Fi Password"
+                      placeholder="Enter Wi-Fi password"
                       value={wifiPassword}
                       onValueChange={setWifiPassword}
                     />
@@ -280,6 +324,17 @@ export function BuildingFormSheet({ open, building = null, onClose, onSaved }) {
                       onChange={(e) => setElectricityFreeUnitsPerRoom(e.target.value)}
                     />
                   </div>
+                  <SelectField
+                    id="bld-utility-cycle"
+                    name="utilityBillingCycle"
+                    label="Building Electricity Bill Cycle"
+                    value={utilityBillingCycle}
+                    onValueChange={setUtilityBillingCycle}
+                    items={[
+                      { value: "BI_MONTHLY", label: "Bi-monthly (Every 2 Months — e.g. Jan–Feb)" },
+                      { value: "MONTHLY", label: "Monthly (Every 1 Month)" },
+                    ]}
+                  />
                   <SelectField
                     id="bld-elshare"
                     name="electricitySharingPolicy"
@@ -305,6 +360,7 @@ export function BuildingFormSheet({ open, building = null, onClose, onSaved }) {
                     id="bld-notes"
                     name="notes"
                     label="Internal Notes (optional)"
+                    placeholder="e.g. Main gate passcode, caretaker timings"
                     rows={2}
                     value={notes}
                     onValueChange={setNotes}
@@ -315,20 +371,20 @@ export function BuildingFormSheet({ open, building = null, onClose, onSaved }) {
           ]}
         />
 
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <SheetFooterBar>
           <Button
             variant="secondary"
             disabled={busy}
             onClick={onClose}
-            className="w-full sm:w-auto"
+            className="flex-1 sm:flex-initial"
           >
             Cancel
           </Button>
-          <Button type="submit" loading={busy} className="w-full sm:w-auto">
+          <Button type="submit" loading={busy} className="flex-1">
             {isEdit ? <Save className="h-4 w-4" aria-hidden="true" /> : <Building2 className="h-4 w-4" aria-hidden="true" />}
             {isEdit ? "Save Changes" : "Create Building"}
           </Button>
-        </div>
+        </SheetFooterBar>
       </form>
     </BottomSheet>
   );

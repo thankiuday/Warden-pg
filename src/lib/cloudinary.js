@@ -61,6 +61,50 @@ export async function uploadAndVerifyFile({
   };
 }
 
+/**
+ * Upload an in-memory buffer directly to Cloudinary (used on serverless platforms like Vercel
+ * where local filesystem storage is ephemeral/read-only).
+ */
+export async function uploadBufferAndVerify({
+  buffer,
+  subFolder = "uploads",
+  resourceType = "image",
+  publicId = undefined,
+}) {
+  const cfg = configureCloudinary();
+  if (!cfg) {
+    throw new Error("Cloudinary credentials are not configured.");
+  }
+
+  const folder = `${cfg.baseFolder}/${subFolder}`;
+  const result = await new Promise((resolve, reject) => {
+    const stream = cloudinary.uploader.upload_stream(
+      {
+        folder,
+        resource_type: resourceType,
+        public_id: publicId,
+        overwrite: true,
+      },
+      (err, res) => {
+        if (err) return reject(err);
+        return resolve(res);
+      }
+    );
+    stream.end(buffer);
+  });
+
+  if (!result?.public_id || !result?.secure_url) {
+    throw new Error("Cloudinary upload did not return valid metadata.");
+  }
+
+  return {
+    publicId: result.public_id,
+    secureUrl: result.secure_url,
+    resourceType: result.resource_type || resourceType,
+    bytes: result.bytes,
+  };
+}
+
 export async function verifyRemoteResourceExists(publicId, resourceType = "image") {
   const cfg = configureCloudinary();
   if (!cfg) return false;

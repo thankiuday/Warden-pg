@@ -1,5 +1,13 @@
 import crypto from "crypto";
-import { LedgerEntry, PaymentClaim, Subscription, TenantStay, User } from "../models/index.js";
+import {
+  AcBillPaymentClaim,
+  LedgerEntry,
+  MeterReading,
+  PaymentClaim,
+  Subscription,
+  TenantStay,
+  User,
+} from "../models/index.js";
 import { getIstCalendarParts } from "./ist.js";
 import { assertIntegerPaise } from "./money.js";
 import { AppError } from "./apiResponse.js";
@@ -19,6 +27,7 @@ export async function createLedgerEntry(
     direction,
     accountBucket = "GENERAL",
     tenantId = null,
+    buildingId = null,
     staffId = null,
     claimId = null,
     expenseId = null,
@@ -45,6 +54,7 @@ export async function createLedgerEntry(
     direction,
     accountBucket,
     tenantId,
+    buildingId,
     staffId,
     claimId,
     expenseId,
@@ -90,12 +100,13 @@ export async function reverseLedgerEntry({ originalEntryId, actorId, reason }, s
       direction: oppositeDirection,
       accountBucket: original.accountBucket,
       tenantId: original.tenantId,
+      buildingId: original.buildingId || null,
       staffId: original.staffId,
       subscriptionId: original.subscriptionId,
       billingMonth: original.billingMonth,
       createdBy: actorId,
       verifiedBy: actorId,
-      description: `Reversal of ${original.txRef}: ${reason || "Adjustment"}`,
+      description: `Reversal of ${original.type} (${original.txRef}): ${reason || "Adjustment"}`,
       reversalOfEntryId: original._id,
     },
     session
@@ -111,12 +122,23 @@ export async function buildTenantStatement(tenantId, actor = null) {
     ...(actor ? buildClaimScopeFilter(actor) : {}),
   };
 
-  const [tenant, subscriptions, claims, ledgerEntries, stays] = await Promise.all([
+  const [tenant, subscriptions, claims, ledgerEntries, stays, acReadings, acPayments] = await Promise.all([
     User.findById(tenantId).lean(),
     Subscription.find({ tenantId }).sort({ cycleStart: 1 }).lean(),
     PaymentClaim.find(claimFilter).sort({ createdAt: -1 }).lean(),
     LedgerEntry.find({ tenantId }).sort({ occurredAt: 1, createdAt: 1 }).lean(),
     TenantStay.find({ tenantId }).sort({ checkInDate: -1 }).lean(),
+    MeterReading.find({
+      status: { $in: ["SENT", "PARTIALLY_PAID", "PAID"] },
+      "allocations.tenantId": tenantId,
+    })
+      .sort({ createdAt: -1 })
+      .lean(),
+    AcBillPaymentClaim.find({
+      $or: [{ payerTenantId: tenantId }, { coveredTenantIds: tenantId }],
+    })
+      .sort({ createdAt: -1 })
+      .lean(),
   ]);
 
   if (!tenant) {
@@ -189,10 +211,56 @@ export async function buildTenantStatement(tenantId, actor = null) {
   const pendingClaimsAmount = pendingClaims.reduce((sum, c) => sum + Number(c.amountPaid || 0), 0);
 
   const approvedClaims = claims.filter((c) => c.status === "APPROVED");
-  const approvedPaymentsAmount = approvedClaims.reduce(
+  const approvedClaimsOnlyAmount = approvedClaims.reduce(
     (sum, c) => sum + Number(c.amountPaid || 0),
     0
   );
+
+  // Include ALL rent collected from immutable LedgerEntry (onboarding + direct cash + portal claims minus reversals)
+  // Match REVERSAL entries by their reversalOfEntryId -> original entry type (works for OWNER_UPI & WARDEN_CASH).
+  const ledgerById = new Map(ledgerEntries.map((e) => [String(e._id), e]));
+  const rentCollectedFromLedger = Math.max(
+    0,
+    ledgerEntries.reduce((sum, e) => {
+      if (e.type === "RENT_COLLECTION" && e.direction === "CREDIT") return sum + Number(e.amount || 0);
+      if (e.type === "REVERSAL" && e.direction === "DEBIT") {
+        const orig = e.reversalOfEntryId ? ledgerById.get(String(e.reversalOfEntryId)) : null;
+        const isRentReversal = orig ? orig.type === "RENT_COLLECTION" : /rent/i.test(e.description || "");
+        if (isRentReversal) return sum - Number(e.amount || 0);
+      }
+      return sum;
+    }, 0)
+  );
+  const approvedPaymentsAmount = Math.max(approvedClaimsOnlyAmount, rentCollectedFromLedger);
+
+  const acBills = (acReadings || []).map((r) => {
+    const myAlloc = (r.allocations || []).find((a) => String(a.tenantId) === String(tenantId));
+    const billableAllocs = (r.allocations || []).filter((a) => Number(a.amountPaise || 0) > 0);
+    const paidAllocsCount = billableAllocs.filter((a) => a.status === "PAID").length;
+    return {
+      _id: String(r._id),
+      roomNumber: r.roomNumber,
+      billingMonth: r.billingMonth,
+      periodLabel: r.periodLabel || r.billingMonth,
+      unitsConsumed: r.unitsConsumed,
+      ratePerUnitPaise: r.ratePerUnitPaise,
+      totalBillPaise: r.totalBillPaise,
+      status: r.status,
+      roomPaidCount: paidAllocsCount,
+      roomTotalCount: billableAllocs.length,
+      mySharePaise: Number(myAlloc?.amountPaise || 0),
+      myShareStatus: myAlloc?.status || "UNPAID",
+      paidByTenantName: myAlloc?.paidByTenantName || "",
+      receiptNumber: myAlloc?.receiptNumber || "",
+    };
+  });
+  const acUnpaidPaise = acBills
+    .filter((b) => b.myShareStatus === "UNPAID")
+    .reduce((s, b) => s + Number(b.mySharePaise || 0), 0);
+  const acPendingVerificationPaise = acBills
+    .filter((b) => b.myShareStatus === "PENDING_VERIFICATION")
+    .reduce((s, b) => s + Number(b.mySharePaise || 0), 0);
+  const acOutstandingPaise = acUnpaidPaise + acPendingVerificationPaise;
 
   return {
     tenant: {
@@ -220,11 +288,17 @@ export async function buildTenantStatement(tenantId, actor = null) {
       totalAdjustments,
       totalBilled,
       approvedPaymentsAmount,
+      approvedClaimsOnlyAmount,
+      rentCollectedFromLedger,
       totalPaidOnSubscriptions,
       pendingClaimsCount: pendingClaims.length,
       pendingClaimsAmount,
+      rentPendingProofPaise: pendingClaimsAmount,
       outstandingBalance,
-      depositsHeld: depositsCollected,
+      acUnpaidPaise,
+      acPendingVerificationPaise,
+      acOutstandingPaise,
+      depositsHeld: netDepositBalance,
       depositsCollected,
       depositsRefunded,
       depositsRetained,
@@ -235,6 +309,8 @@ export async function buildTenantStatement(tenantId, actor = null) {
     },
     subscriptions,
     claims,
+    acBills,
+    acPayments,
     ledgerEntries,
     stays,
   };

@@ -1,12 +1,13 @@
 import mongoose from "mongoose";
 import { AppError, handleApiError, okResponse } from "@/lib/apiResponse.js";
 import { requireRole } from "@/lib/rbac.js";
-import { evaluateSubscriptionStatus } from "@/lib/billing.js";
 import { recordAuditLog } from "@/lib/audit.js";
-import { notifyUser } from "@/lib/services/notificationService.js";
 import { formatINR } from "@/lib/money.js";
-import { getEffectiveSettingsForBuilding } from "@/lib/services/buildingService.js";
-import { MeterReading, Room, RoomBed, Subscription } from "@/models/index.js";
+import {
+  notifyAcReadingTenants,
+  syncRoomLastMeterReading,
+} from "@/lib/services/acElectricityService.js";
+import { MeterReading } from "@/models/index.js";
 
 export async function POST(request, context) {
   try {
@@ -17,94 +18,35 @@ export async function POST(request, context) {
     }
 
     const reading = await MeterReading.findOneAndUpdate(
-      { _id: id, status: { $in: ["RECORDED", "FLAGGED"] } },
-      { $set: { status: "BILLED", approvedBy: actor._id, approvedAt: new Date() } },
+      { _id: id, status: { $in: ["PENDING_APPROVAL", "RECORDED", "FLAGGED"] } },
+      { $set: { status: "SENT", approvedBy: actor._id, approvedAt: new Date() } },
       { new: true }
     );
 
     if (!reading) {
       const exists = await MeterReading.findById(id).lean();
-      if (!exists) throw new AppError("Meter reading not found.", 404, "NOT_FOUND");
-      throw new AppError("This meter reading has already been billed.", 409, "ALREADY_BILLED");
+      if (!exists) throw new AppError("AC meter reading not found.", 404, "NOT_FOUND");
+      throw new AppError("This AC meter reading has already been approved and sent.", 409, "ALREADY_SENT");
     }
 
-    const settings = await getEffectiveSettingsForBuilding(reading.buildingId);
+    // Update room's lastMeterReading & notify tenants directly — NEVER modifies monthly rent Subscription
+    await syncRoomLastMeterReading(reading);
+    await notifyAcReadingTenants(reading);
 
-    // Update room and room beds' lastMeterReading (scoped to buildingId when roomId is absent)
-    if (reading.roomId) {
-      await Promise.all([
-        Room.updateOne(
-          { _id: reading.roomId },
-          { $set: { lastMeterReading: reading.currentReading } }
-        ),
-        RoomBed.updateMany(
-          { roomId: reading.roomId },
-          { $set: { lastMeterReading: reading.currentReading } }
-        ),
-      ]);
-    } else {
-      await RoomBed.updateMany(
-        {
-          ...(reading.buildingId ? { buildingId: reading.buildingId } : {}),
-          roomNumber: reading.roomNumber,
-        },
-        { $set: { lastMeterReading: reading.currentReading } }
-      );
-    }
-
-    // Attach electricity share to each occupant's active/matching subscription
-    for (const alloc of reading.allocations) {
-      if (alloc.amountPaise <= 0) continue;
-
-      let sub = await Subscription.findOne({
-        tenantId: alloc.tenantId,
-        billingMonth: reading.billingMonth,
-      });
-
-      if (!sub) {
-        sub = await Subscription.findOne({
-          tenantId: alloc.tenantId,
-          status: { $ne: "CLOSED" },
-        }).sort({ cycleStart: -1 });
-      }
-
-      if (sub) {
-        sub.electricityShare = Number(sub.electricityShare || 0) + Number(alloc.amountPaise);
-        const evalRes = evaluateSubscriptionStatus(
-          sub,
-          new Date(),
-          settings.reminderDaysBeforeDue
-        );
-        sub.totalAmount = evalRes.totalAmount;
-        sub.status = evalRes.status;
-        await sub.save();
-
-        alloc.subscriptionId = sub._id;
-
-        await notifyUser({
-          userId: alloc.tenantId,
-          title: "Electricity Share Added",
-          message: `${formatINR(alloc.amountPaise)} electricity share for ${reading.billingMonth} (Room ${reading.roomNumber}) added to your bill.`,
-          category: "PAYMENT",
-          relatedEntityType: "Subscription",
-          relatedEntityId: sub._id,
-          actionUrl: "/tenant/payments",
-        });
-      }
-    }
-
-    await reading.save();
-
+    const periodText = reading.periodLabel || reading.billingMonth;
     await recordAuditLog({
       actor,
-      action: "METER_READING_APPROVED_AND_BILLED",
+      action: "AC_METER_APPROVED_AND_SENT",
       entityType: "MeterReading",
       entityId: reading._id,
-      summary: `Approved & billed Room ${reading.roomNumber} (${reading.billingMonth}): ${formatINR(reading.totalBillPaise)}`,
+      summary: `Approved & sent AC bill for Room ${reading.roomNumber} (${periodText}): ${formatINR(reading.totalBillPaise)} to ${reading.allocations.length} tenant(s)`,
       request,
     });
 
-    return okResponse({ reading }, "Electricity bill approved and attached to tenant dues");
+    return okResponse(
+      { reading },
+      `AC bill approved and sent to ${reading.allocations.length} roommate(s).`
+    );
   } catch (err) {
     return handleApiError(err);
   }

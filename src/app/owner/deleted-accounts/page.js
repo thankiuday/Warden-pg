@@ -187,43 +187,36 @@ export default function OwnerDeletedAccountsPage() {
           }
         />
 
-        {/* KPI Summary Strip */}
-        <div className="grid gap-3 sm:grid-cols-3">
-          <Card className="space-y-1">
-            <p className="text-xs font-medium text-muted-foreground">Pending Deletion</p>
-            <p className="tabular-nums font-display text-2xl font-bold text-foreground">
+        {/* Compact Recovery Summary Strip */}
+        <div className="grid grid-cols-3 divide-x divide-border/70 rounded-2xl border border-warning/30 bg-warning-soft/40 py-3 text-center shadow-card">
+          <div className="px-2">
+            <p className="tabular-nums font-display text-lg font-bold text-foreground sm:text-xl">
               {summary.total}
             </p>
-            <p className="text-[11px] text-muted-foreground">
-              {summary.tenants} Tenant{summary.tenants === 1 ? "" : "s"} · {summary.wardens} Warden
-              {summary.wardens === 1 ? "" : "s"}
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+              Pending
             </p>
-          </Card>
-
-          <Card className="space-y-1">
-            <p className="text-xs font-medium text-muted-foreground">Expiring in &lt; 12h</p>
+          </div>
+          <div className="px-2">
             <p
-              className={`tabular-nums font-display text-2xl font-bold ${
+              className={`tabular-nums font-display text-lg font-bold sm:text-xl ${
                 summary.expiringSoon > 0 ? "text-danger" : "text-foreground"
               }`}
             >
               {summary.expiringSoon}
             </p>
-            <p className="text-[11px] text-muted-foreground">
-              Recover soon to avoid automatic purge
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+              &lt; 12h Left
             </p>
-          </Card>
-
-          <Card className="space-y-1">
-            <p className="text-xs font-medium text-muted-foreground">Recovery Window</p>
-            <p className="tabular-nums flex items-center gap-1.5 font-display text-2xl font-bold text-foreground">
-              <Clock className="h-5 w-5 text-primary" aria-hidden="true" />
+          </div>
+          <div className="px-2">
+            <p className="tabular-nums font-display text-lg font-bold text-primary sm:text-xl">
               {graceHours}h
             </p>
-            <p className="text-[11px] text-muted-foreground">
-              Immutable ledger &amp; audit logs are retained
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+              Window
             </p>
-          </Card>
+          </div>
         </div>
 
         {/* Main Card */}

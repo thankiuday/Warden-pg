@@ -202,6 +202,39 @@ export function evaluateSubscriptionStatus(subscription, now = new Date(), remin
 }
 
 /**
+ * Human-friendly payment status label for a rent billing cycle.
+ * Replaces confusing raw DB statuses ("ACTIVE" = unpaid, "CLOSED" = paid) in UI & Excel.
+ */
+export function getDisplayRentStatus(subscription, { hasPendingClaim = false, now = new Date() } = {}) {
+  const total = Number(subscription?.totalAmount || 0);
+  const paid = Number(subscription?.paidAmount || 0);
+  const outstanding = Math.max(0, total - paid);
+
+  if (subscription?.status === "CLOSED" || outstanding <= 0) {
+    return "PAID";
+  }
+  if (hasPendingClaim) {
+    return "PENDING_PROOF";
+  }
+  if (paid > 0 && outstanding > 0) {
+    return "PARTIAL";
+  }
+  if (subscription?.status === "OVERDUE") {
+    return "OVERDUE";
+  }
+  if (subscription?.dueDate) {
+    const nowDay = getIstCalendarParts(now);
+    const nowStart = istDateToUtcStart(nowDay.year, nowDay.month, nowDay.day);
+    const dueParts = getIstCalendarParts(subscription.dueDate);
+    const dueEnd = istDateToUtcEnd(dueParts.year, dueParts.month, dueParts.day);
+    if (nowStart.getTime() > dueEnd.getTime()) {
+      return "OVERDUE";
+    }
+  }
+  return "DUE";
+}
+
+/**
  * Calculate mid-cycle rent difference when a tenant shifts rooms.
  * Positive means tenant owes extra for remaining days; negative means credit adjustment.
  */

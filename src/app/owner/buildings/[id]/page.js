@@ -357,62 +357,62 @@ export default function BuildingDetailPage() {
                   .join(" · ") || "Configure floor-wise AC / Non-AC rooms and beds."
               }
               actions={
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button variant="secondary" onClick={() => setEditBuildingOpen(true)}>
-                    <Pencil className="h-4 w-4" aria-hidden="true" />
+                <div className="flex w-full items-center gap-2 sm:w-auto">
+                  <Button variant="secondary" onClick={() => setEditBuildingOpen(true)} className="px-3 text-xs sm:px-4 sm:text-sm">
+                    <Pencil className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
                     Edit
                   </Button>
-                  <Button variant="secondary" onClick={() => setBulkOpen(true)}>
-                    <Layers className="h-4 w-4" aria-hidden="true" />
-                    Bulk Generate Rooms
+                  <Button variant="secondary" onClick={() => setBulkOpen(true)} className="flex-1 px-3 text-xs sm:flex-initial sm:px-4 sm:text-sm">
+                    <Layers className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
+                    Bulk Add
                   </Button>
                   <Button
                     onClick={() => {
                       setRFloor(activeFloor);
                       setAddRoomOpen(true);
                     }}
+                    className="flex-1 px-3 text-xs sm:flex-initial sm:px-4 sm:text-sm"
                   >
-                    <Plus className="h-4 w-4" aria-hidden="true" />
+                    <Plus className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
                     Add Room
                   </Button>
                 </div>
               }
             />
 
-            {/* Building KPI Strip */}
+            {/* Compact Building KPI Strip */}
             {stats && (
-              <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                <Card className="col-span-2 lg:col-span-1">
+              <div className="overflow-hidden rounded-2xl border border-border/80 bg-surface shadow-card">
+                <div className="p-3.5">
                   <AppMeter
-                    label="Occupancy"
+                    label={`${building.name} · Occupancy`}
                     value={stats.occupiedBeds}
                     max={Math.max(1, stats.totalBeds)}
                     valueText={`${stats.occupiedBeds} / ${stats.totalBeds} beds`}
                   />
-                </Card>
-                <Card className="space-y-0.5">
-                  <p className="text-xs font-medium text-muted-foreground">Rooms (AC / Non-AC)</p>
-                  <p className="tabular-nums font-display text-xl font-bold text-foreground">
-                    {stats.totalRooms}
-                  </p>
-                  <p className="text-[11px] text-muted-foreground">
-                    {stats.acRooms} AC · {stats.nonAcRooms} Non-AC
-                  </p>
-                </Card>
-                <Card className="space-y-0.5">
-                  <p className="text-xs font-medium text-muted-foreground">Vacant Beds</p>
-                  <p className="tabular-nums font-display text-xl font-bold text-success">
-                    {stats.vacantBeds}
-                  </p>
-                  <p className="text-[11px] text-muted-foreground">Tap any green bed to onboard</p>
-                </Card>
-                <Card className="space-y-0.5">
-                  <p className="text-xs font-medium text-muted-foreground">Rent Potential</p>
-                  <p className="tabular-nums font-display text-xl font-bold text-foreground">
-                    {formatINR(stats.potentialMonthlyRentPaise)}
-                  </p>
-                  <p className="text-[11px] text-muted-foreground">Per month at full occupancy</p>
-                </Card>
+                </div>
+                <div className="grid grid-cols-3 divide-x divide-border/70 border-t border-border/70 bg-background/60 py-2.5 text-center text-xs">
+                  <div className="px-1.5">
+                    <p className="tabular-nums font-display text-sm font-bold text-foreground">
+                      {stats.totalRooms}
+                    </p>
+                    <p className="text-[10px] font-medium text-muted-foreground">
+                      {stats.acRooms} AC · {stats.nonAcRooms} Non-AC
+                    </p>
+                  </div>
+                  <div className="px-1.5">
+                    <p className="tabular-nums font-display text-sm font-bold text-success">
+                      {stats.vacantBeds}
+                    </p>
+                    <p className="text-[10px] font-medium text-muted-foreground">Vacant</p>
+                  </div>
+                  <div className="px-1.5">
+                    <p className="tabular-nums font-display text-sm font-bold text-foreground">
+                      {formatINR(stats.potentialMonthlyRentPaise)}
+                    </p>
+                    <p className="text-[10px] font-medium text-muted-foreground">Potential/mo</p>
+                  </div>
+                </div>
               </div>
             )}
 
@@ -743,6 +743,7 @@ export default function BuildingDetailPage() {
               id="er-num"
               name="roomNumber"
               label="Room Number"
+              placeholder="e.g. 101"
               value={erNumber}
               onValueChange={setErNumber}
               required
@@ -780,6 +781,7 @@ export default function BuildingDetailPage() {
               id="er-rent"
               name="baseRentRupees"
               label="Suggested Rent / Bed (INR)"
+              placeholder="e.g. 7500"
               helper="Existing occupied tenants keep their agreed rent unless toggled below."
               min={0}
               step={500}

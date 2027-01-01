@@ -321,6 +321,7 @@ export default function OwnerSettingsPage() {
                                 id="set-name"
                                 name="pgName"
                                 label="PG Name"
+                                placeholder="e.g. Sunrise Residency PG"
                                 autoComplete="organization"
                                 value={pgName}
                                 onValueChange={setPgName}
@@ -330,6 +331,7 @@ export default function OwnerSettingsPage() {
                                 id="set-addr"
                                 name="address"
                                 label="Property Address"
+                                placeholder="Street, area, city, pincode"
                                 autoComplete="street-address"
                                 value={address}
                                 onValueChange={setAddress}
@@ -338,6 +340,7 @@ export default function OwnerSettingsPage() {
                                 id="set-ssid"
                                 name="wifiSsid"
                                 label="Wi-Fi SSID"
+                                placeholder="e.g. SunrisePG_5G"
                                 autoComplete="off"
                                 value={wifiSsid}
                                 onValueChange={setWifiSsid}
@@ -346,6 +349,7 @@ export default function OwnerSettingsPage() {
                                 id="set-wpass"
                                 name="wifiPassword"
                                 label="Wi-Fi Password"
+                                placeholder="Enter Wi-Fi password"
                                 autoComplete="new-password"
                                 value={wifiPassword}
                                 onValueChange={setWifiPassword}
@@ -374,6 +378,7 @@ export default function OwnerSettingsPage() {
                                   id="set-bday"
                                   name="fixedBillingDay"
                                   label="Fixed Billing Day (1-28)"
+                                  placeholder="e.g. 1"
                                   min={1}
                                   max={28}
                                   value={fixedBillingDay}
@@ -383,6 +388,7 @@ export default function OwnerSettingsPage() {
                                   id="set-grace"
                                   name="paymentGraceDays"
                                   label="Payment Grace Days"
+                                  placeholder="e.g. 5"
                                   min={0}
                                   max={15}
                                   value={paymentGraceDays}
@@ -392,6 +398,7 @@ export default function OwnerSettingsPage() {
                                   id="set-repeat"
                                   name="overdueRepeatDays"
                                   label="Overdue Repeat (Days)"
+                                  placeholder="e.g. 3"
                                   min={1}
                                   max={14}
                                   value={overdueRepeatDays}
@@ -401,6 +408,7 @@ export default function OwnerSettingsPage() {
                                   id="set-notice"
                                   name="noticePeriodDays"
                                   label="Notice Period (Days)"
+                                  placeholder="e.g. 30"
                                   min={0}
                                   value={noticePeriodDays}
                                   onChange={(e) => setNoticePeriodDays(e.target.value)}
@@ -409,6 +417,7 @@ export default function OwnerSettingsPage() {
                                   id="set-depmonths"
                                   name="defaultSecurityDepositMonths"
                                   label="Default Deposit (Months)"
+                                  placeholder="e.g. 1"
                                   min={0}
                                   max={12}
                                   disabled={!securityDepositEnabled}
@@ -481,6 +490,7 @@ export default function OwnerSettingsPage() {
                                 id="set-elrate"
                                 name="electricityRateRupees"
                                 label="Electricity Rate (INR / Unit)"
+                                placeholder="e.g. 9"
                                 min={0}
                                 step={0.5}
                                 value={electricityRateRupees}
@@ -490,6 +500,7 @@ export default function OwnerSettingsPage() {
                                 id="set-elfree"
                                 name="electricityFreeUnitsPerRoom"
                                 label="Free Units Per Room"
+                                placeholder="e.g. 0"
                                 min={0}
                                 value={electricityFreeUnitsPerRoom}
                                 onChange={(e) => setElectricityFreeUnitsPerRoom(e.target.value)}
@@ -509,6 +520,7 @@ export default function OwnerSettingsPage() {
                                 id="set-remdays"
                                 name="reminderDaysBeforeDue"
                                 label="Reminder Days Before Due"
+                                placeholder="e.g. 3"
                                 min={1}
                                 max={15}
                                 value={reminderDaysBeforeDue}
@@ -525,6 +537,7 @@ export default function OwnerSettingsPage() {
                               id="set-rules"
                               name="houseRules"
                               label="House Rules (one per line)"
+                              placeholder="e.g. Gate closes at 10:30 PM&#10;No loud music after 10 PM"
                               rows={4}
                               value={houseRulesText}
                               onValueChange={setHouseRulesText}
@@ -534,10 +547,12 @@ export default function OwnerSettingsPage() {
                       ]}
                     />
 
-                    <Button type="submit" loading={saving}>
-                      <Save className="h-4 w-4" aria-hidden="true" />
-                      Save Settings
-                    </Button>
+                    <div className="sticky bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-10 -mx-3 border-t border-border/80 bg-surface/95 px-3 py-3 backdrop-blur-md sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none">
+                      <Button type="submit" loading={saving} className="w-full sm:w-auto">
+                        <Save className="h-4 w-4" aria-hidden="true" />
+                        Save Settings
+                      </Button>
+                    </div>
                   </form>
                 ),
               },
@@ -670,7 +685,7 @@ export default function OwnerSettingsPage() {
 
       <BottomSheet open={staffOpen} onClose={() => setStaffOpen(false)} title="Add Staff Contact">
         <form onSubmit={handleAddStaff} className="space-y-3.5">
-          <InputField id="st-name" name="name" label="Name" value={stName} onValueChange={setStName} required />
+          <InputField id="st-name" name="name" label="Name" placeholder="e.g. Ramesh Kumar" value={stName} onValueChange={setStName} required />
           <SelectField
             id="st-role"
             name="role"
@@ -688,7 +703,7 @@ export default function OwnerSettingsPage() {
               { value: "OTHER", label: "OTHER" },
             ]}
           />
-          <InputField id="st-phone" name="callNumber" label="Phone Number" value={stPhone} onValueChange={setStPhone} required />
+          <InputField id="st-phone" name="callNumber" label="Phone Number" placeholder="e.g. 9876543210" value={stPhone} onValueChange={setStPhone} required />
           <div className="grid grid-cols-2 gap-3">
             <Field>
               <FieldLabel className="mb-1 block text-xs font-semibold text-foreground">
@@ -717,22 +732,24 @@ export default function OwnerSettingsPage() {
 
       <BottomSheet open={wardenOpen} onClose={() => setWardenOpen(false)} title="Create Warden Account">
         <form onSubmit={handleAddWarden} className="space-y-3.5">
-          <InputField id="w-name" name="name" label="Warden Name" value={wName} onValueChange={setWName} required />
+          <InputField id="w-name" name="name" label="Warden Name" placeholder="e.g. Suresh Verma" value={wName} onValueChange={setWName} required />
           <InputField
             id="w-phone"
             name="phone"
             label="10-Digit Mobile"
+            placeholder="e.g. 9876543210"
             maxLength={10}
             inputMode="numeric"
             value={wPhone}
             onValueChange={(v) => setWPhone(String(v).replace(/\D/g, "").slice(0, 10))}
             required
           />
-          <InputField id="w-email" name="email" label="Email (optional)" type="email" value={wEmail} onValueChange={setWEmail} />
+          <InputField id="w-email" name="email" label="Email (optional)" type="email" placeholder="e.g. warden@example.com" value={wEmail} onValueChange={setWEmail} />
           <PasswordField
             id="w-pin"
             name="pin"
             label="4-Digit PIN"
+            placeholder="Enter 4-digit PIN"
             maxLength={4}
             inputMode="numeric"
             value={wPin}

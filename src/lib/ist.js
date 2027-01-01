@@ -133,3 +133,45 @@ export function isLastDayOfMonthIst(input = new Date()) {
   const p = getIstCalendarParts(input);
   return p.day === p.daysInMonth;
 }
+
+/**
+ * Format a YYYY-MM or (periodStart, periodEnd) range into a readable label,
+ * e.g. "Jan 2027" or "Jan–Feb 2027" or "Dec 2026–Jan 2027".
+ */
+export function formatBillingPeriodLabel(periodStart, periodEnd = periodStart) {
+  if (!periodStart || !/^\d{4}-(0[1-9]|1[0-2])$/.test(periodStart)) return String(periodStart || "");
+  const [sy, sm] = periodStart.split("-").map(Number);
+  const startMonth = MONTHS_SHORT[sm - 1];
+  if (!periodEnd || periodEnd === periodStart || !/^\d{4}-(0[1-9]|1[0-2])$/.test(periodEnd)) {
+    return `${startMonth} ${sy}`;
+  }
+  const [ey, em] = periodEnd.split("-").map(Number);
+  const endMonth = MONTHS_SHORT[em - 1];
+  if (sy === ey) return `${startMonth}–${endMonth} ${sy}`;
+  return `${startMonth} ${sy}–${endMonth} ${ey}`;
+}
+
+/**
+ * Compute default utility billing period for a building cycle ("BI_MONTHLY" | "MONTHLY").
+ */
+export function getDefaultUtilityPeriod(cycle = "BI_MONTHLY", refDate = new Date()) {
+  const p = getIstCalendarParts(refDate);
+  if (cycle === "MONTHLY") {
+    const mk = p.monthKey;
+    return {
+      periodStart: mk,
+      periodEnd: mk,
+      periodLabel: formatBillingPeriodLabel(mk, mk),
+    };
+  }
+  // Bi-monthly: Jan-Feb, Mar-Apr, May-Jun, Jul-Aug, Sep-Oct, Nov-Dec
+  const startMonth = p.month % 2 === 1 ? p.month : p.month - 1;
+  const endMonth = startMonth + 1;
+  const periodStart = `${p.year}-${String(startMonth).padStart(2, "0")}`;
+  const periodEnd = `${p.year}-${String(endMonth).padStart(2, "0")}`;
+  return {
+    periodStart,
+    periodEnd,
+    periodLabel: formatBillingPeriodLabel(periodStart, periodEnd),
+  };
+}

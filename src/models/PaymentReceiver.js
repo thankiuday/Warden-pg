@@ -7,6 +7,8 @@ const PaymentReceiverSchema = new mongoose.Schema(
     upiId: { type: String, required: true, trim: true, maxlength: 120 },
     qrImageUrl: { type: String, default: "" },
     localQrPath: { type: String, select: false, default: "" },
+    cloudinaryUrl: { type: String, default: "" },
+    cloudinaryPublicId: { type: String, default: "" },
     isActive: { type: Boolean, default: true },
     updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
   },

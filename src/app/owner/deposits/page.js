@@ -22,6 +22,7 @@ import {
   TableRow,
 } from "@/components/keyframery/table";
 import { PageHeader } from "@/components/layout/PageHeader.jsx";
+import { ReportTip } from "@/components/ui/ReportTip.jsx";
 import { apiFetch } from "@/components/ui/ApiClient.js";
 import { useToast } from "@/components/ui/ClientProviders.jsx";
 import {
@@ -223,63 +224,77 @@ export default function OwnerDepositsPage() {
           }
         />
 
-        {/* KPI Cards */}
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Card className="space-y-1">
-            <div className="flex items-center justify-between gap-1 text-xs font-medium text-muted-foreground">
-              <span>On Hold</span>
-              <ShieldCheck className="h-4 w-4 text-success" aria-hidden="true" />
+        {/* Compact Escrow Balance Hero + Inline Sub-metrics */}
+        <div className="overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 via-indigo-950 to-indigo-900 p-4 text-white shadow-elevated sm:p-5">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <ReportTip
+                title="Security Deposits On Hold"
+                shows="Net refundable security deposits currently held in the separate deposit ledger for active tenants."
+                means="This is refundable money belonging to tenants — do not count it as monthly profit."
+                showIcon
+                iconClassName="text-indigo-200"
+              >
+                <p className="text-[10px] font-bold uppercase tracking-wider text-indigo-200">
+                  Security Deposits On Hold
+                </p>
+              </ReportTip>
+              <ReportTip
+                title="Deposits On Hold"
+                shows="Total held deposits across active residents."
+                means="Keep this reserve available for future move-out refunds."
+              >
+                <p className="tabular-nums mt-0.5 font-display text-2xl font-bold sm:text-3xl">
+                  {formatINR(summary.totalHeld)}
+                </p>
+              </ReportTip>
+              <p className="text-[11px] text-indigo-200">
+                Across {summary.heldCount} active resident{summary.heldCount === 1 ? "" : "s"}
+              </p>
             </div>
-            <p className="tabular-nums font-display text-xl font-bold text-success sm:text-2xl">
-              {formatINR(summary.totalHeld)}
-            </p>
-            <p className="text-[11px] text-muted-foreground">
-              {summary.heldCount} tenant{summary.heldCount === 1 ? "" : "s"}
-            </p>
-          </Card>
-
-          <Card className="space-y-1">
-            <div className="flex items-center justify-between gap-1 text-xs font-medium text-muted-foreground">
-              <span>To Collect</span>
-              <Clock className="h-4 w-4 text-warning" aria-hidden="true" />
-            </div>
-            <p className="tabular-nums font-display text-xl font-bold text-foreground sm:text-2xl">
-              {formatINR(summary.totalPendingCollection)}
-            </p>
-            <p className="text-[11px] text-muted-foreground">
-              {summary.pendingCollectionCount} pending collection
-            </p>
-          </Card>
-
-          <Card className={`space-y-1 ${summary.totalRefundPending > 0 ? "border-warning/40 bg-warning-soft/30" : ""}`}>
-            <div className="flex items-center justify-between gap-1 text-xs font-medium text-muted-foreground">
-              <span>Refund Queue</span>
-              <Wallet className="h-4 w-4 text-danger" aria-hidden="true" />
-            </div>
-            <p
-              className={`tabular-nums font-display text-xl font-bold sm:text-2xl ${
-                summary.totalRefundPending > 0 ? "text-danger" : "text-foreground"
-              }`}
+            <ShieldCheck className="h-6 w-6 text-emerald-300" aria-hidden="true" />
+          </div>
+          <div className="mt-3.5 grid grid-cols-3 divide-x divide-white/15 rounded-2xl bg-white/10 py-2.5 text-center backdrop-blur-sm">
+            <ReportTip
+              title="Deposits To Collect"
+              shows="Agreed security deposits from tenants that have not yet been collected and recorded."
+              means="Follow up to collect these pending deposit amounts."
+              className="block"
             >
-              {formatINR(summary.totalRefundPending)}
-            </p>
-            <p className="text-[11px] text-muted-foreground">
-              {summary.refundPendingCount} awaiting payout
-            </p>
-          </Card>
-
-          <Card className="space-y-1">
-            <div className="flex items-center justify-between gap-1 text-xs font-medium text-muted-foreground">
-              <span>Refunded</span>
-              <CheckCircle2 className="h-4 w-4 text-info" aria-hidden="true" />
-            </div>
-            <p className="tabular-nums font-display text-xl font-bold text-foreground sm:text-2xl">
-              {formatINR(summary.totalRefunded)}
-            </p>
-            <p className="text-[11px] text-muted-foreground">
-              Retained: {formatINR(summary.totalRetained)}
-            </p>
-          </Card>
+              <div className="px-2">
+                <span className="block text-[10px] font-medium text-indigo-200">To Collect</span>
+                <p className="tabular-nums mt-0.5 text-xs font-bold text-amber-300">
+                  {formatINR(summary.totalPendingCollection)}
+                </p>
+              </div>
+            </ReportTip>
+            <ReportTip
+              title="Refund Queue"
+              shows="Net refund amounts approved for checked-out tenants that are waiting to be paid out."
+              means="Pay these refunds and record the UTR to close each checkout cleanly."
+              className="block"
+            >
+              <div className="px-2">
+                <span className="block text-[10px] font-medium text-indigo-200">Refund Queue</span>
+                <p className="tabular-nums mt-0.5 text-xs font-bold text-rose-300">
+                  {formatINR(summary.totalRefundPending)}
+                </p>
+              </div>
+            </ReportTip>
+            <ReportTip
+              title="Total Refunded"
+              shows="Total deposit money already refunded back to tenants who checked out."
+              means="Historical money returned — already deducted from On Hold balance."
+              className="block"
+            >
+              <div className="px-2">
+                <span className="block text-[10px] font-medium text-indigo-200">Refunded</span>
+                <p className="tabular-nums mt-0.5 text-xs font-bold text-emerald-300">
+                  {formatINR(summary.totalRefunded)}
+                </p>
+              </div>
+            </ReportTip>
+          </div>
         </div>
 
         {/* Filter Bar */}
@@ -610,6 +625,7 @@ export default function OwnerDepositsPage() {
               id="col-amt"
               name="amountRupees"
               label="Amount Received (INR)"
+              placeholder="e.g. 10000"
               min={1}
               step={100}
               value={colAmount}
@@ -649,6 +665,7 @@ export default function OwnerDepositsPage() {
             id="col-ref"
             name="paymentRef"
             label="UTR / Reference (optional)"
+            placeholder="e.g. 12-digit UTR or receipt no."
             value={colRef}
             onValueChange={setColRef}
           />
@@ -656,6 +673,7 @@ export default function OwnerDepositsPage() {
             id="col-terms"
             name="terms"
             label="Agreed Refund Terms (optional)"
+            placeholder="e.g. Full refund with 30 days notice, no damages"
             rows={2}
             value={colTerms}
             onValueChange={setColTerms}
@@ -664,6 +682,7 @@ export default function OwnerDepositsPage() {
             id="col-note"
             name="note"
             label="Internal Note (optional)"
+            placeholder="e.g. Collected at move-in via UPI"
             value={colNote}
             onValueChange={setColNote}
           />
@@ -713,6 +732,7 @@ export default function OwnerDepositsPage() {
             id="ref-utr"
             name="refundUtr"
             label="Refund UTR / Reference (optional)"
+            placeholder="e.g. 12-digit bank/UPI UTR"
             value={refUtr}
             onValueChange={setRefUtr}
           />
@@ -720,6 +740,7 @@ export default function OwnerDepositsPage() {
             id="ref-notes"
             name="notes"
             label="Payout Notes (optional)"
+            placeholder="e.g. Sent to tenant's GPay after room inspection"
             rows={2}
             value={refNotes}
             onValueChange={setRefNotes}

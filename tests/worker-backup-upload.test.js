@@ -244,15 +244,22 @@ describe("Worker Jobs, Outbox, Archival, Encrypted Backups, Uploads & Excel", ()
     await expect(decryptBackupFile(encFile, decFile)).rejects.toThrow();
   });
 
-  it("generates a 4-sheet ExcelJS management workbook", async () => {
+  it("generates an 11-sheet ExcelJS management workbook", async () => {
     const buf = await generateMonthlyWorkbookBuffer("2026-12");
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(buf);
     expect(wb.worksheets.map((w) => w.name)).toEqual([
-      "Rent & Electricity",
-      "Expenses & Settlements",
-      "Complaints & Queries",
+      "Business Summary",
+      "Who Owes Money",
+      "Tenants Master",
+      "Building Electricity",
+      "Rent Cycles",
+      "Rent Payments",
+      "AC Bills (By Tenant)",
+      "AC Payments Log",
+      "Expenses & Salaries",
       "Checkouts & Deposits",
+      "Tickets & Ops",
     ]);
   });
 });

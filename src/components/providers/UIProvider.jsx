@@ -5,7 +5,7 @@ import { createLocalStorage, createPreference } from "@ui-sdk/core";
 import { OverlayHost } from "@ui-sdk/react/overlays";
 import { Preferences, usePreference } from "@ui-sdk/react/preferences";
 import { ToastRegion, toast } from "@/components/keyframery/toast";
-import { Download, WifiOff, X } from "lucide-react";
+import { WifiOff } from "lucide-react";
 
 export const uiDensityPreference = createPreference({
   values: ["comfortable", "compact"],
@@ -196,38 +196,10 @@ export function UIProvider({ children }) {
         {!isOnline && (
           <div
             role="status"
-            className="sticky top-0 z-50 flex items-center justify-center gap-2 bg-warning px-4 py-2 text-xs font-semibold text-white"
+            className="sticky top-0 z-50 flex items-center justify-center gap-2 bg-warning px-4 py-2 pt-[calc(0.5rem+env(safe-area-inset-top))] text-xs font-semibold text-white"
           >
             <WifiOff className="h-4 w-4 shrink-0" />
             <span>Offline mode — Financial actions &amp; verification require connectivity.</span>
-          </div>
-        )}
-
-        {Boolean(deferredPrompt) && !installDismissed && (
-          <div className="border-b border-primary/15 bg-primary-soft/80 px-4 py-2 text-xs text-foreground lg:pl-[240px]">
-            <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 sm:gap-3">
-              <span className="min-w-0 font-medium">
-                Install <strong>Warden PG</strong> on your home screen for quick app access.
-              </span>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={promptInstall}
-                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-primary px-3.5 py-1.5 text-xs font-semibold text-primary-foreground hover:bg-primary-hover sm:min-h-[36px]"
-                >
-                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                  Install
-                </button>
-                <button
-                  type="button"
-                  aria-label="Dismiss install banner"
-                  onClick={dismissInstall}
-                  className="flex h-11 w-11 items-center justify-center rounded-xl text-muted-foreground hover:bg-surface/80 hover:text-foreground sm:h-9 sm:w-9"
-                >
-                  <X className="h-4 w-4" aria-hidden="true" />
-                </button>
-              </div>
-            </div>
           </div>
         )}
 
@@ -235,7 +207,7 @@ export function UIProvider({ children }) {
 
         <ToastRegion
           aria-label="Notifications"
-          className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-4 z-[60] m-0 flex w-[calc(100vw-2rem)] max-w-sm flex-col gap-2 lg:bottom-5 [html[data-wardoo-fab=true]_&]:bottom-[calc(8.75rem+env(safe-area-inset-bottom))] [html[data-wardoo-fab=true]_&]:lg:bottom-[5.5rem]"
+          className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-4 z-[60] m-0 flex w-[calc(100vw-2rem)] max-w-sm flex-col gap-2 lg:bottom-5 [html[data-sticky-bar=true]_&]:bottom-[calc(8.5rem+env(safe-area-inset-bottom))]"
         />
       </ToastContext.Provider>
     </Preferences>

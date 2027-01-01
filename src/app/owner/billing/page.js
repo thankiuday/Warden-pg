@@ -15,6 +15,7 @@ import { Toolbar } from "@/components/keyframery/toolbar";
 import { FileBarChart2, Mail, Pencil, PiggyBank, Plus, QrCode, RefreshCw, RotateCcw, Send, Trash2, Wallet, Zap } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader.jsx";
 import { ClaimsVerifier } from "@/components/features/ClaimsVerifier.jsx";
+import { TenantPaymentMatrix } from "@/components/features/TenantPaymentMatrix.jsx";
 import { apiFetch } from "@/components/ui/ApiClient.js";
 import { useToast } from "@/components/ui/ClientProviders.jsx";
 import { upiReceiverSchema, validateSchema } from "@/lib/clientValidation.js";
@@ -59,6 +60,13 @@ export default function OwnerBillingPage() {
   const [renewing, setRenewing] = useState(false);
   const [renewConfirmOpen, setRenewConfirmOpen] = useState(false);
   const [recErrors, setRecErrors] = useState({});
+  const [initialQuery, setInitialQuery] = useState("");
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const q = new URLSearchParams(window.location.search).get("q") || "";
+    if (q) setInitialQuery(q);
+  }, []);
 
   const loadReceivers = useCallback(async () => {
     try {
@@ -239,13 +247,13 @@ export default function OwnerBillingPage() {
           title="Billing, UPI Receivers & Verifications"
           description="Manage Owner & Warden UPI QRs, cycle renewals, and verify all claims."
           actions={
-            <Toolbar aria-label="Billing controls" className="flex flex-wrap gap-2">
-              <Button variant="secondary" loading={renewing} onClick={() => setRenewConfirmOpen(true)}>
-                <RefreshCw className="h-4 w-4" aria-hidden="true" />
-                Run Cycle Renewals
+            <Toolbar aria-label="Billing controls" className="flex w-full gap-2 sm:w-auto">
+              <Button variant="secondary" loading={renewing} onClick={() => setRenewConfirmOpen(true)} className="flex-1 text-xs sm:flex-initial sm:text-sm">
+                <RefreshCw className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
+                Renewals
               </Button>
-              <Button onClick={openAddReceiver}>
-                <Plus className="h-4 w-4" aria-hidden="true" />
+              <Button onClick={openAddReceiver} className="flex-1 text-xs sm:flex-initial sm:text-sm">
+                <Plus className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
                 Add UPI QR
               </Button>
             </Toolbar>
@@ -275,11 +283,16 @@ export default function OwnerBillingPage() {
         </div>
 
         <AppTabs
-          defaultValue="claims"
+          defaultValue="tenants"
           tabs={[
             {
+              value: "tenants",
+              label: "Tenant Payments",
+              content: <TenantPaymentMatrix role="OWNER" initialQuery={initialQuery} />,
+            },
+            {
               value: "claims",
-              label: "Payment Claims Queue",
+              label: "Payment Proofs",
               content: <ClaimsVerifier role="OWNER" />,
             },
             {
@@ -344,7 +357,17 @@ export default function OwnerBillingPage() {
                                     {formatINR(outstanding)}
                                   </TableCell>
                                   <TableCell>
-                                    <StatusPill status={sub.status} />
+                                    <StatusPill
+                                  status={
+                                    sub.status === "CLOSED" || outstanding <= 0
+                                      ? "PAID"
+                                      : sub.paidAmount > 0
+                                        ? "PARTIAL"
+                                        : sub.status === "OVERDUE"
+                                          ? "OVERDUE"
+                                          : "DUE"
+                                  }
+                                />
                                   </TableCell>
                                   <TableCell className="text-right">
                                     <Button
@@ -386,7 +409,17 @@ export default function OwnerBillingPage() {
                                     {sub.roomNumber} Bed {sub.bedNumber}
                                   </p>
                                 </div>
-                                <StatusPill status={sub.status} />
+                                <StatusPill
+                                  status={
+                                    sub.status === "CLOSED" || outstanding <= 0
+                                      ? "PAID"
+                                      : sub.paidAmount > 0
+                                        ? "PARTIAL"
+                                        : sub.status === "OVERDUE"
+                                          ? "OVERDUE"
+                                          : "DUE"
+                                  }
+                                />
                               </div>
                               <p className="tabular-nums text-muted-foreground">
                                 {formatDateDDMMMYYYY(sub.cycleStart)} –{" "}

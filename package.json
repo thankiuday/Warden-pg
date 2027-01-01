@@ -14,8 +14,7 @@
     "test:watch": "vitest",
     "seed": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/seed.js",
     "migrate:buildings": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/migrate-buildings.js",
-    "restore-backup": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/restore-backup.js",
-    "eval:wardoo": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/eval-wardoo-ai.js"
+    "restore-backup": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/restore-backup.js"
   },
   "dependencies": {
     "@tailwindcss/postcss": "^4.3.5",

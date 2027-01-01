@@ -4,7 +4,7 @@ import { assertCanAccessBuilding, buildBuildingScopeFilter, requireRole } from "
 import { createExpenseSchema } from "@/lib/validators.js";
 import { getMonthKey } from "@/lib/ist.js";
 import { formatINR, rupeesToPaise } from "@/lib/money.js";
-import { saveUploadedFile, safeDeleteLocalFile } from "@/lib/upload.js";
+import { cleanupUploadedFile, saveUploadedFile } from "@/lib/upload.js";
 import { recordAuditLog } from "@/lib/audit.js";
 import { createLedgerEntry } from "@/lib/ledger.js";
 import { notifyRoles } from "@/lib/services/notificationService.js";
@@ -128,6 +128,8 @@ export async function POST(request) {
         paidFrom: parsed.paidFrom,
         note: parsed.note,
         localBillPhotoPath: saved?.relativePath || "",
+        cloudinaryUrl: saved?.cloudinaryUrl || "",
+        cloudinaryPublicId: saved?.cloudinaryPublicId || "",
         loggedBy: actor._id,
         approvalStatus: isOwnerAutoApproved ? "APPROVED" : "PENDING",
         approvedBy: isOwnerAutoApproved ? actor._id : null,
@@ -169,7 +171,7 @@ export async function POST(request) {
 
       return okResponse({ expense }, "Expense recorded", 201);
     } catch (err) {
-      if (saved?.relativePath) await safeDeleteLocalFile(saved.relativePath);
+      if (saved) await cleanupUploadedFile(saved);
       throw err;
     }
   } catch (err) {

@@ -88,6 +88,7 @@ export const createBuildingSchema = z.object({
   electricityRateRupees: z.union([z.coerce.number().min(0).max(100), z.literal(""), z.null()]).optional(),
   electricityFreeUnitsPerRoom: z.union([z.coerce.number().min(0).max(1000), z.literal(""), z.null()]).optional(),
   electricitySharingPolicy: z.enum(["EQUAL_ROOMMATES", "PRORATA_DAYS", ""]).optional().default(""),
+  utilityBillingCycle: z.enum(["BI_MONTHLY", "MONTHLY"]).optional().default("BI_MONTHLY"),
   houseRules: z.array(z.string().trim().max(300)).max(50).optional(),
 });
 
@@ -267,11 +268,56 @@ export const createAnnouncementSchema = z.object({
 export const meterReadingSchema = z.object({
   roomNumber: z.string().trim().min(1).max(20),
   billingMonth: monthKeySchema,
-  currentReading: z.coerce.number().min(0),
+  periodStart: monthKeySchema.optional(),
+  periodEnd: monthKeySchema.optional(),
+  entryMode: z.enum(["METER_DIFF", "DIRECT_UNITS"]).optional().default("METER_DIFF"),
+  currentReading: z.coerce.number().min(0).optional(),
   previousReading: z.coerce.number().min(0).optional(),
-  isMeterReset: z.boolean().default(false),
+  unitsConsumed: z.coerce.number().min(0).optional(),
+  ratePerUnitRupees: z.coerce.number().min(0).max(100).optional(),
+  isMeterReset: z.preprocess((v) => v === true || v === "true", z.boolean()).default(false),
   resetBaseReading: z.coerce.number().min(0).default(0),
-  notes: z.string().trim().max(300).optional(),
+  approveImmediately: z.preprocess((v) => v === true || v === "true", z.boolean()).optional().default(false),
+  notes: z.string().trim().max(300).optional().default(""),
+});
+
+export const buildingUtilityBillSchema = z
+  .object({
+    buildingId: objectIdSchema,
+    billingCycle: z.enum(["BI_MONTHLY", "MONTHLY"]).default("BI_MONTHLY"),
+    periodStart: monthKeySchema,
+    periodEnd: monthKeySchema,
+    totalUnits: z.union([z.coerce.number().min(0), z.literal(""), z.null()]).optional(),
+    billAmountRupees: z.coerce.number().min(1, "Bill amount must be at least ₹1").max(10000000),
+    dueDate: z.string().optional().default(""),
+    status: z.enum(["UNPAID", "PAID"]).optional().default("UNPAID"),
+    paymentRef: z.string().trim().max(80).optional().default(""),
+    notes: z.string().trim().max(400).optional().default(""),
+  })
+  .refine((d) => d.periodEnd >= d.periodStart, {
+    message: "End month must be the same or after start month",
+    path: ["periodEnd"],
+  });
+
+export const updateUtilityBillSchema = z.object({
+  totalUnits: z.union([z.coerce.number().min(0), z.literal(""), z.null()]).optional(),
+  billAmountRupees: z.coerce.number().min(1).max(10000000).optional(),
+  dueDate: z.string().optional(),
+  status: z.enum(["UNPAID", "PAID"]).optional(),
+  paymentRef: z.string().trim().max(80).optional(),
+  notes: z.string().trim().max(400).optional(),
+});
+
+export const createAcBillPaymentSchema = z.object({
+  paymentScope: z.enum(["SELF", "ALL_ROOMMATES"]).default("SELF"),
+  receiverId: z.string().optional(),
+  utrNumber: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^$|^\d{12}$/, "UTR must be a valid 12-digit transaction reference")
+    .optional()
+    .default(""),
 });
 
 export const settleWardenCashSchema = z.object({

@@ -172,6 +172,46 @@ export function assertCanAccessFile(actor, recordType, record) {
     throw new AppError("Tenants cannot access expense bills.", 403, "FORBIDDEN");
   }
 
+  if (recordType === "UTILITY_BILL") {
+    if (actor.role === "WARDEN") {
+      assertCanAccessBuilding(actor, record.buildingId);
+      return;
+    }
+    throw new AppError("Building utility bills are internal to Owner and Warden.", 403, "FORBIDDEN");
+  }
+
+  if (recordType === "AC_METER_PHOTO") {
+    if (actor.role === "WARDEN") {
+      assertCanAccessBuilding(actor, record.buildingId);
+      return;
+    }
+    if (actor.role === "TENANT") {
+      const inReading =
+        Array.isArray(record.allocations) &&
+        record.allocations.some((a) => String(a.tenantId) === String(actor._id));
+      if (inReading) return;
+    }
+    throw new AppError("You cannot access this meter photo.", 403, "FORBIDDEN");
+  }
+
+  if (recordType === "AC_PAYMENT_PROOF") {
+    if (actor.role === "TENANT" && String(record.payerTenantId) === String(actor._id)) {
+      return;
+    }
+    throw new AppError("Only the Owner and payer can access this AC payment proof.", 403, "FORBIDDEN");
+  }
+
+  if (recordType === "CHECKLIST") {
+    if (actor.role === "WARDEN") {
+      assertCanAccessBuilding(actor, record.buildingId);
+      return;
+    }
+    if (actor.role === "TENANT" && String(record.tenantId) === String(actor._id)) {
+      return;
+    }
+    throw new AppError("You cannot access this checklist photo.", 403, "FORBIDDEN");
+  }
+
   if (recordType === "PAYMENT_QR") {
     if (actor.role === "WARDEN" || actor.role === "TENANT") {
       if (record.isActive) return;

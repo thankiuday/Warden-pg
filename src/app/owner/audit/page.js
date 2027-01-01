@@ -204,21 +204,23 @@ export default function OwnerAuditAndBackupsPage() {
           title="Audit History, Archives & Encrypted Backups"
           description="Offsite Cloudinary archives (28-day DB backup retention) and immutable operational logs."
           actions={
-            <Toolbar aria-label="Backup and archive triggers" className="flex flex-wrap gap-2">
+            <Toolbar aria-label="Backup and archive triggers" className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
               <Button
                 variant="secondary"
                 loading={runningAction === "RUN_ARCHIVE"}
                 onClick={() => setConfirmAction("RUN_ARCHIVE")}
+                className="text-xs sm:text-sm"
               >
-                <Archive className="h-4 w-4" aria-hidden="true" />
-                Run Month-End Archive
+                <Archive className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
+                <span className="truncate">Run Archive</span>
               </Button>
               <Button
                 loading={runningAction === "RUN_BACKUP"}
                 onClick={() => setConfirmAction("RUN_BACKUP")}
+                className="text-xs sm:text-sm"
               >
-                <Database className="h-4 w-4" aria-hidden="true" />
-                Trigger Encrypted Backup
+                <Database className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
+                <span className="truncate">Run Backup</span>
               </Button>
             </Toolbar>
           }

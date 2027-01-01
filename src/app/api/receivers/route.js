@@ -1,6 +1,6 @@
 import { AppError, handleApiError, okResponse } from "@/lib/apiResponse.js";
 import { requireAuth, requireRole } from "@/lib/rbac.js";
-import { saveUploadedFile } from "@/lib/upload.js";
+import { cleanupUploadedFile, saveUploadedFile } from "@/lib/upload.js";
 import { getMonthKey } from "@/lib/ist.js";
 import { recordAuditLog } from "@/lib/audit.js";
 import { PaymentReceiver } from "@/models/index.js";
@@ -64,14 +64,22 @@ export async function POST(request) {
       await PaymentReceiver.updateMany({ role, isActive: true }, { $set: { isActive: false } });
     }
 
-    const receiver = await PaymentReceiver.create({
-      role,
-      receiverName: String(receiverName).trim(),
-      upiId: String(upiId).trim(),
-      localQrPath: saved?.relativePath || "",
-      isActive,
-      updatedBy: actor._id,
-    });
+    let receiver;
+    try {
+      receiver = await PaymentReceiver.create({
+        role,
+        receiverName: String(receiverName).trim(),
+        upiId: String(upiId).trim(),
+        localQrPath: saved?.relativePath || "",
+        cloudinaryUrl: saved?.cloudinaryUrl || "",
+        cloudinaryPublicId: saved?.cloudinaryPublicId || "",
+        isActive,
+        updatedBy: actor._id,
+      });
+    } catch (err) {
+      if (saved) await cleanupUploadedFile(saved);
+      throw err;
+    }
 
     if (saved) {
       receiver.qrImageUrl = `/api/files/qr/${receiver._id}`;

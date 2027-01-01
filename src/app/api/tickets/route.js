@@ -3,7 +3,7 @@ import { handleApiError, okResponse } from "@/lib/apiResponse.js";
 import { buildBuildingScopeFilter, buildTicketScopeFilter, requireAuth, requireRole } from "@/lib/rbac.js";
 import { createTicketSchema } from "@/lib/validators.js";
 import { getIstCalendarParts, getMonthKey } from "@/lib/ist.js";
-import { saveUploadedFile, safeDeleteLocalFile } from "@/lib/upload.js";
+import { cleanupUploadedFile, saveUploadedFile } from "@/lib/upload.js";
 import { recordAuditLog } from "@/lib/audit.js";
 import { notifyRoles } from "@/lib/services/notificationService.js";
 import { Ticket } from "@/models/index.js";
@@ -96,6 +96,8 @@ export async function POST(request) {
         subject: parsed.subject,
         description: parsed.description,
         localImagePath: saved?.relativePath || "",
+        cloudinaryUrl: saved?.cloudinaryUrl || "",
+        cloudinaryPublicId: saved?.cloudinaryPublicId || "",
         status: "OPEN",
         history: [
           {
@@ -129,7 +131,7 @@ export async function POST(request) {
 
       return okResponse({ ticket }, "Complaint raised successfully", 201);
     } catch (err) {
-      if (saved?.relativePath) await safeDeleteLocalFile(saved.relativePath);
+      if (saved) await cleanupUploadedFile(saved);
       throw err;
     }
   } catch (err) {

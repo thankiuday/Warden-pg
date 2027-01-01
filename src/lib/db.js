@@ -28,10 +28,11 @@ export async function connectDB(overrideUri) {
   if (!cache.promise) {
     cache.uri = targetUri;
     mongoose.set("strictQuery", true);
+    const isServerless = process.env.VERCEL === "1";
     cache.promise = mongoose
       .connect(targetUri, {
-        maxPoolSize: 20,
-        minPoolSize: 2,
+        maxPoolSize: isServerless ? 5 : 20,
+        minPoolSize: isServerless ? 0 : 2,
         serverSelectionTimeoutMS: 8000,
         socketTimeoutMS: 30000,
         autoIndex: true,

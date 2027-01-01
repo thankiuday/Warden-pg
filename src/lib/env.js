@@ -6,6 +6,7 @@ import path from "path";
  */
 export function getEnv() {
   const isProd = process.env.NODE_ENV === "production";
+  const isVercel = process.env.VERCEL === "1";
   const mongoUri = process.env.MONGODB_URI || "mongodb://127.0.0.1:27017/pg_manager";
 
   const jwtSecret =
@@ -15,20 +16,29 @@ export function getEnv() {
     throw new Error("JWT_SECRET must be configured and at least 32 characters long.");
   }
 
-  const defaultUploadRoot =
-    process.platform === "win32"
+  const defaultUploadRoot = isVercel
+    ? "/tmp/warden-pg-uploads"
+    : process.platform === "win32"
       ? path.resolve(process.cwd(), "..", "pg-app-uploads")
       : "/var/www/pg-app/uploads";
 
-  const defaultBackupTmp =
-    process.platform === "win32"
+  const defaultBackupTmp = isVercel
+    ? "/tmp/warden-pg-backups"
+    : process.platform === "win32"
       ? path.resolve(process.cwd(), "..", "pg-app-backups")
       : "/var/www/pg-app/tmp-backups";
+
+  const vercelHost =
+    process.env.VERCEL_PROJECT_PRODUCTION_URL || process.env.VERCEL_URL || "";
+  const defaultAppUrl = vercelHost ? `https://${vercelHost}` : "http://localhost:3000";
 
   return {
     nodeEnv: process.env.NODE_ENV || "development",
     isProd,
-    appUrl: process.env.APP_URL || "http://localhost:3000",
+    isVercel,
+    storageMode: (process.env.STORAGE_MODE || (isVercel ? "cloudinary" : "local")).toLowerCase(),
+    cronSecret: process.env.CRON_SECRET || "",
+    appUrl: process.env.APP_URL || defaultAppUrl,
     appVersion: process.env.APP_VERSION || "1.0.0",
     mongoUri,
     jwtSecret,
@@ -53,17 +63,6 @@ export function getEnv() {
       apiKey: process.env.CLOUDINARY_API_KEY || "",
       apiSecret: process.env.CLOUDINARY_API_SECRET || "",
       baseFolder: process.env.CLOUDINARY_BASE_FOLDER || "warden-pg",
-    },
-    assistant: {
-      enabled: String(process.env.ASSISTANT_ENABLED || "").toLowerCase() === "true",
-      apiKey: process.env.OPENROUTER_API_KEY || "",
-      model: process.env.OPENROUTER_MODEL || "",
-      fallbackModels: process.env.OPENROUTER_FALLBACK_MODELS || "",
-      autoFreeModels: process.env.ASSISTANT_AUTO_FREE_MODELS,
-      baseUrl: process.env.OPENROUTER_BASE_URL || "https://openrouter.ai/api/v1",
-      maxTokens: Number(process.env.OPENROUTER_MAX_TOKENS || 800),
-      dailyLimit: Number(process.env.ASSISTANT_DAILY_LIMIT || 50),
-      timeoutMs: Number(process.env.ASSISTANT_TIMEOUT_MS || 25000),
     },
   };
 }

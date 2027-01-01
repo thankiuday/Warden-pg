@@ -10,8 +10,11 @@ import { formatINR } from "../../src/lib/money.js";
 import { getOrCreatePgSettings } from "../../src/lib/services/settingsService.js";
 import { generateDueRenewalCycles } from "../../src/lib/services/renewalService.js";
 import { queueRentInvoiceEmail } from "../../src/lib/services/rentEmailService.js";
-import { notifyUser } from "../../src/lib/services/notificationService.js";
+import { notifyRoles, notifyUser } from "../../src/lib/services/notificationService.js";
 import {
+  BuildingUtilityBill,
+  MeterReading,
+  Notification,
   PaymentClaim,
   PaymentReceiver,
   RoomBed,
@@ -180,12 +183,74 @@ export async function runDailyRentReminders({ now = new Date(), force = false } 
         remindersQueued += 1;
       }
 
+      // 4. Gentle reminders for unpaid AC room bills (3+ days since approval, repeat every 3 days)
+      let acRemindersSent = 0;
+      const threeDaysAgo = new Date(now.getTime() - 3 * 24 * 60 * 60 * 1000);
+      const openAcReadings = await MeterReading.find({
+        status: { $in: ["SENT", "PARTIALLY_PAID"] },
+        approvedAt: { $lte: threeDaysAgo },
+      }).lean();
+
+      for (const reading of openAcReadings) {
+        const periodText = reading.periodLabel || reading.billingMonth;
+        for (const alloc of reading.allocations || []) {
+          if ((alloc.status || "UNPAID") !== "UNPAID" || Number(alloc.amountPaise || 0) <= 0) {
+            continue;
+          }
+          const recentNudge = await Notification.exists({
+            userId: alloc.tenantId,
+            relatedEntityType: "MeterReading",
+            relatedEntityId: String(reading._id),
+            createdAt: { $gte: threeDaysAgo },
+          });
+          if (recentNudge) continue;
+
+          await notifyUser({
+            userId: alloc.tenantId,
+            title: `AC Bill Reminder — Room ${reading.roomNumber}`,
+            message: `Your AC electricity share of ${formatINR(alloc.amountPaise)} for ${periodText} is still unpaid. Tap to pay your share or cover the full room bill.`,
+            category: "REMINDER",
+            relatedEntityType: "MeterReading",
+            relatedEntityId: reading._id,
+            actionUrl: "/tenant/payments?tab=ac-bills",
+          });
+          acRemindersSent += 1;
+        }
+      }
+
+      // 5. Alert Owner & Warden about building DISCOM bills due within 3 days or overdue
+      let utilityAlertsSent = 0;
+      const threeDaysAhead = new Date(todayStart.getTime() + 3 * 24 * 60 * 60 * 1000);
+      const dueUtilityBills = await BuildingUtilityBill.find({
+        status: "UNPAID",
+        dueDate: { $ne: null, $lte: threeDaysAhead },
+      }).lean();
+
+      for (const bill of dueUtilityBills) {
+        const overdue = bill.dueDate < todayStart;
+        await notifyRoles({
+          roles: ["OWNER", "WARDEN"],
+          buildingId: bill.buildingId,
+          title: overdue
+            ? `Building Electricity Bill Overdue — ${bill.buildingName}`
+            : `Building Electricity Bill Due Soon — ${bill.buildingName}`,
+          message: `${bill.periodLabel} bill of ${formatINR(bill.billAmountPaise)} due ${formatDateDDMMMYYYY(bill.dueDate)} is still unpaid.`,
+          category: "REMINDER",
+          relatedEntityType: "BuildingUtilityBill",
+          relatedEntityId: bill._id,
+          actionUrl: "/owner/electricity?tab=utility",
+        });
+        utilityAlertsSent += 1;
+      }
+
       return {
         dateKey,
         renewalsCreated,
         expiredReservations: expiredBeds.modifiedCount || 0,
         evaluated,
         remindersQueued,
+        acRemindersSent,
+        utilityAlertsSent,
         skippedPendingClaim,
         skippedNoEmail,
       };

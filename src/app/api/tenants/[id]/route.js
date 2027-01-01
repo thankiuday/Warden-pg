@@ -8,7 +8,8 @@ import {
   sanitizeUserForActor,
 } from "@/lib/rbac.js";
 import { recordAuditLog } from "@/lib/audit.js";
-import { safeDeleteLocalFile, saveUploadedFile } from "@/lib/upload.js";
+import { cleanupUploadedFile, safeDeleteLocalFile, saveUploadedFile } from "@/lib/upload.js";
+import { deleteRemoteResource } from "@/lib/cloudinary.js";
 import { getMonthKey } from "@/lib/ist.js";
 import { rupeesToPaise } from "@/lib/money.js";
 import { RoomBed, TenantStay, User } from "@/models/index.js";
@@ -104,7 +105,9 @@ export async function PATCH(request, context) {
 
     const canEditKyc = actor.role === "OWNER" || (actor.role === "TENANT" && String(actor._id) === String(target._id));
     let oldKycPath = "";
-    let newKycPath = "";
+    let oldKycCloudId = "";
+    let oldKycIsPdf = false;
+    let savedKycMeta = null;
 
     if (body.kycIdNumber !== undefined && String(body.kycIdNumber).trim()) {
       if (!canEditKyc) {
@@ -133,8 +136,12 @@ export async function PATCH(request, context) {
         preserveOriginal: true,
       });
       oldKycPath = target.kycLocalPath || "";
-      newKycPath = saved.relativePath;
-      target.kycLocalPath = saved.relativePath;
+      oldKycCloudId = target.kycCloudinaryPublicId || "";
+      oldKycIsPdf = String(target.kycCloudinaryUrl || "").toLowerCase().endsWith(".pdf");
+      savedKycMeta = saved;
+      target.kycLocalPath = saved.relativePath || "";
+      target.kycCloudinaryUrl = saved.cloudinaryUrl || "";
+      target.kycCloudinaryPublicId = saved.cloudinaryPublicId || "";
       target.kycDocUrl = `/api/files/kyc/${target._id}`;
       if (actor.role === "TENANT" || target.policeVerificationStatus === "PENDING") {
         target.policeVerificationStatus = "SUBMITTED";
@@ -184,12 +191,15 @@ export async function PATCH(request, context) {
     try {
       await target.save();
     } catch (saveErr) {
-      if (newKycPath) await safeDeleteLocalFile(newKycPath);
+      if (savedKycMeta) await cleanupUploadedFile(savedKycMeta);
       throw saveErr;
     }
 
-    if (oldKycPath && oldKycPath !== newKycPath) {
+    if (oldKycPath && oldKycPath !== (savedKycMeta?.relativePath || "")) {
       await safeDeleteLocalFile(oldKycPath);
+    }
+    if (oldKycCloudId && oldKycCloudId !== (savedKycMeta?.cloudinaryPublicId || "")) {
+      await deleteRemoteResource(oldKycCloudId, oldKycIsPdf ? "raw" : "image").catch(() => {});
     }
 
     await recordAuditLog({

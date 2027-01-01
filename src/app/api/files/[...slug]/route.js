@@ -5,7 +5,17 @@ import { NextResponse } from "next/server";
 import { AppError, handleApiError } from "@/lib/apiResponse.js";
 import { assertCanAccessFile, requireAuth } from "@/lib/rbac.js";
 import { resolveSafeUploadPath } from "@/lib/upload.js";
-import { Expense, PaymentClaim, PaymentReceiver, Ticket, User } from "@/models/index.js";
+import {
+  AcBillPaymentClaim,
+  BuildingUtilityBill,
+  Expense,
+  MeterReading,
+  PaymentClaim,
+  PaymentReceiver,
+  RoomChecklist,
+  Ticket,
+  User,
+} from "@/models/index.js";
 
 export const dynamic = "force-dynamic";
 
@@ -57,6 +67,7 @@ export async function GET(request, context) {
       if (!target) throw new AppError("Record not found.", 404, "NOT_FOUND");
       assertCanAccessFile(actor, "KYC", target);
       localPath = target.kycLocalPath;
+      cloudinaryFallback = target.kycCloudinaryUrl || "";
     } else if (kind === "claims") {
       const claim = await PaymentClaim.findById(recordId).select("+localFilePath").lean();
       if (!claim) throw new AppError("Payment proof not found.", 404, "NOT_FOUND");
@@ -76,11 +87,40 @@ export async function GET(request, context) {
       assertCanAccessFile(actor, "EXPENSE", expense);
       localPath = expense.localBillPhotoPath;
       cloudinaryFallback = expense.cloudinaryUrl;
+    } else if (kind === "utility-bills") {
+      const bill = await BuildingUtilityBill.findById(recordId).select("+localPhotoPath").lean();
+      if (!bill) throw new AppError("Utility bill photo not found.", 404, "NOT_FOUND");
+      assertCanAccessFile(actor, "UTILITY_BILL", bill);
+      localPath = bill.localPhotoPath;
+      cloudinaryFallback = bill.cloudinaryUrl;
+      mimeType = bill.mimeType;
+    } else if (kind === "ac-meters") {
+      const reading = await MeterReading.findById(recordId).select("+localPhotoPath").lean();
+      if (!reading) throw new AppError("Meter photo not found.", 404, "NOT_FOUND");
+      assertCanAccessFile(actor, "AC_METER_PHOTO", reading);
+      localPath = reading.localPhotoPath;
+      cloudinaryFallback = reading.cloudinaryUrl;
+      mimeType = reading.mimeType;
+    } else if (kind === "ac-payments") {
+      const claim = await AcBillPaymentClaim.findById(recordId).select("+localFilePath").lean();
+      if (!claim) throw new AppError("AC payment proof not found.", 404, "NOT_FOUND");
+      assertCanAccessFile(actor, "AC_PAYMENT_PROOF", claim);
+      localPath = claim.localFilePath;
+      cloudinaryFallback = claim.cloudinaryUrl;
+      mimeType = claim.mimeType;
+    } else if (kind === "checklists") {
+      const cl = await RoomChecklist.findById(recordId).select("+localPhotoPath").lean();
+      if (!cl) throw new AppError("Checklist photo not found.", 404, "NOT_FOUND");
+      assertCanAccessFile(actor, "CHECKLIST", cl);
+      localPath = cl.localPhotoPath;
+      cloudinaryFallback = cl.cloudinaryUrl;
+      mimeType = cl.mimeType;
     } else if (kind === "qr") {
       const receiver = await PaymentReceiver.findById(recordId).select("+localQrPath").lean();
       if (!receiver) throw new AppError("Payment QR not found.", 404, "NOT_FOUND");
       assertCanAccessFile(actor, "PAYMENT_QR", receiver);
       localPath = receiver.localQrPath;
+      cloudinaryFallback = receiver.cloudinaryUrl || "";
     } else {
       throw new AppError("Unsupported file category.", 400, "INVALID_FILE_CATEGORY");
     }

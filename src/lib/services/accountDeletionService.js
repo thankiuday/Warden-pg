@@ -5,6 +5,7 @@ import { recordAuditLog } from "../audit.js";
 import { connectDB } from "../db.js";
 import { sanitizeUserForActor } from "../rbac.js";
 import { resolveSafeUploadPath } from "../upload.js";
+import { deleteRemoteResource } from "../cloudinary.js";
 import {
   LedgerEntry,
   Notification,
@@ -397,7 +398,7 @@ export async function purgeAccountPermanently({
     );
   }
 
-  // Delete private KYC document file from disk if present
+  // Delete private KYC document file from disk / Cloudinary if present
   if (target.kycLocalPath) {
     try {
       const fullPath = resolveSafeUploadPath(target.kycLocalPath);
@@ -407,6 +408,10 @@ export async function purgeAccountPermanently({
         console.error("[ACCOUNT_PURGE] Failed to remove KYC file:", err?.message);
       }
     }
+  }
+  if (target.kycCloudinaryPublicId) {
+    const isPdf = String(target.kycCloudinaryUrl || "").toLowerCase().endsWith(".pdf");
+    await deleteRemoteResource(target.kycCloudinaryPublicId, isPdf ? "raw" : "image").catch(() => {});
   }
 
   // Check immutable financial history before removing the User doc

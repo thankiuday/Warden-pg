@@ -79,10 +79,8 @@ import {
   Search,
   Settings,
   SlidersHorizontal,
-  Sparkles,
   UserCircle,
 } from "lucide-react";
-import { WardooAiSheet } from "@/components/features/WardooAiSheet.jsx";
 import { apiFetch } from "@/components/ui/ApiClient.js";
 import { useToast, useUIPreferences } from "@/components/ui/ClientProviders.jsx";
 import {
@@ -104,13 +102,12 @@ const AppShellContext = createContext({
   user: null,
   role: "TENANT",
   navBadges: { pendingClaims: 0, openTickets: 0, flaggedMeters: 0 },
-  features: { wardooAiEnabled: false },
   unreadCount: 0,
   logout: async () => {},
   openQuickJump: () => {},
   openNotifications: () => {},
-  openWardooAi: () => {},
   setDynamicTitle: () => {},
+  setHeaderActions: () => {},
   refreshSession: async () => {},
 });
 
@@ -135,14 +132,13 @@ export function AppShell({ children, expectedRole }) {
   const [user, setUser] = useState(null);
   const [unreadCount, setUnreadCount] = useState(0);
   const [navBadges, setNavBadges] = useState(DEFAULT_BADGES);
-  const [features, setFeatures] = useState({ wardooAiEnabled: false });
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifications, setNotifications] = useState([]);
   const [notifFilter, setNotifFilter] = useState("ALL");
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
-  const [wardooOpen, setWardooOpen] = useState(false);
   const [dynamicTitle, setDynamicTitle] = useState("");
+  const [headerActions, setHeaderActions] = useState(null);
 
   useShortcut("mod+k", () => setCommandOpen((v) => !v), {
     description: "Open Quick Navigation",
@@ -150,9 +146,10 @@ export function AppShell({ children, expectedRole }) {
 
   const prevUnreadRef = useRef(null);
 
-  // Clear any custom page title when navigating to a new route
+  // Clear custom page title & header actions when navigating to a new route
   useEffect(() => {
     setDynamicTitle("");
+    setHeaderActions(null);
   }, [pathname]);
 
   const loadSession = useCallback(async () => {
@@ -168,11 +165,6 @@ export function AppShell({ children, expectedRole }) {
             pendingClaims: data.navBadges.pendingClaims || 0,
             openTickets: data.navBadges.openTickets || 0,
             flaggedMeters: data.navBadges.flaggedMeters || 0,
-          });
-        }
-        if (data.features) {
-          setFeatures({
-            wardooAiEnabled: Boolean(data.features.wardooAiEnabled),
           });
         }
       }
@@ -294,20 +286,6 @@ export function AppShell({ children, expectedRole }) {
   }, [router, showToast]);
 
   const role = user?.role || expectedRole || "TENANT";
-  const showWardooFab = role === "TENANT" && Boolean(features?.wardooAiEnabled);
-
-  // Signal UIProvider toast region to float above the Wardoo AI button when visible
-  useEffect(() => {
-    if (typeof document === "undefined") return undefined;
-    if (showWardooFab && !wardooOpen) {
-      document.documentElement.setAttribute("data-wardoo-fab", "true");
-    } else {
-      document.documentElement.removeAttribute("data-wardoo-fab");
-    }
-    return () => {
-      document.documentElement.removeAttribute("data-wardoo-fab");
-    };
-  }, [showWardooFab, wardooOpen]);
 
   const nav = NAV_CONFIG[role] || NAV_CONFIG.TENANT;
   const routeMeta = useMemo(() => getActiveRouteMeta(role, pathname), [role, pathname]);
@@ -350,16 +328,15 @@ export function AppShell({ children, expectedRole }) {
       user,
       role,
       navBadges,
-      features,
       unreadCount,
       logout: handleLogout,
       openQuickJump: () => setCommandOpen(true),
       openNotifications: () => setNotifOpen(true),
-      openWardooAi: () => setWardooOpen(true),
       setDynamicTitle,
+      setHeaderActions,
       refreshSession: loadSession,
     }),
-    [user, role, navBadges, features, unreadCount, handleLogout, loadSession]
+    [user, role, navBadges, unreadCount, handleLogout, loadSession]
   );
 
   return (
@@ -493,15 +470,10 @@ export function AppShell({ children, expectedRole }) {
         </Sidebar>
 
         {/* Main Content Shell */}
-        <SidebarInset
-          className={`w-full min-w-0 overflow-x-clip bg-background ${
-            showWardooFab
-              ? "pb-[calc(9rem+env(safe-area-inset-bottom))] lg:pb-24"
-              : "pb-[calc(5.25rem+env(safe-area-inset-bottom))] lg:pb-8"
-          }`}
-        >
+        <SidebarInset className="w-full min-w-0 overflow-x-clip bg-background pb-[calc(5.25rem+env(safe-area-inset-bottom))] lg:pb-8">
           {/* Unified App Header (Swiggy / Zomato style on mobile, Breadcrumb bar on desktop) */}
-          <header className="sticky top-0 z-20 flex h-14 w-full min-w-0 items-center justify-between gap-2.5 border-b border-border/80 bg-surface/92 px-3.5 backdrop-blur-md sm:px-6">
+          <header className="sticky top-0 z-20 flex min-h-[calc(3.5rem+env(safe-area-inset-top))] w-full min-w-0 items-end border-b border-border/80 bg-surface/94 px-3 pt-[env(safe-area-inset-top)] backdrop-blur-md sm:px-6 lg:min-h-14 lg:items-center lg:pt-0">
+            <div className="flex h-14 w-full min-w-0 items-center justify-between gap-2">
             <div className="flex min-w-0 flex-1 items-center gap-2.5">
               {/* Desktop sidebar collapse trigger */}
               <div className="hidden items-center gap-2 lg:flex">
@@ -587,6 +559,9 @@ export function AppShell({ children, expectedRole }) {
 
             {/* Right Header Actions */}
             <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+              {headerActions && (
+                <div className="flex items-center gap-1 lg:hidden">{headerActions}</div>
+              )}
               <AppTooltip label="Quick Jump (Ctrl/⌘ + K)">
                 <button
                   type="button"
@@ -684,10 +659,11 @@ export function AppShell({ children, expectedRole }) {
                 </Menu>
               </div>
             </div>
+            </div>
           </header>
 
           {/* Main Content Area */}
-          <main className="mx-auto w-full min-w-0 max-w-6xl px-3.5 py-4 sm:px-6 sm:py-6">
+          <main className="mx-auto w-full min-w-0 max-w-6xl px-3 py-3 sm:px-6 sm:py-6">
             {children}
           </main>
         </SidebarInset>
@@ -807,72 +783,72 @@ export function AppShell({ children, expectedRole }) {
                     </p>
                   </div>
                 ) : (
-                  notifications.map((n) => {
-                    const CatIcon =
-                      n.category === "PAYMENT"
-                        ? CreditCard
-                        : n.category === "COMPLAINT"
-                          ? LifeBuoy
-                          : n.category === "ANNOUNCEMENT"
-                            ? Megaphone
-                            : Bell;
-                    return (
-                      <div
-                        key={n._id}
-                        className={`rounded-2xl border p-4 shadow-card transition ${
-                          n.isRead
-                            ? "border-border bg-surface"
-                            : "border-primary/25 bg-primary-soft/25"
-                        }`}
-                      >
-                        <div className="flex items-start gap-3">
-                          <div
-                            className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
-                              n.isRead
-                                ? "bg-muted text-muted-foreground"
-                                : "bg-primary text-white shadow-xs"
-                            }`}
-                          >
-                            <CatIcon className="h-4 w-4" aria-hidden="true" />
-                          </div>
-                          <div className="min-w-0 flex-1 space-y-1.5">
-                            <div className="flex items-start justify-between gap-2">
-                              <div className="flex min-w-0 items-center gap-1.5">
-                                {!n.isRead && (
-                                  <span
-                                    aria-label="Unread"
-                                    className="h-2 w-2 shrink-0 rounded-full bg-primary"
-                                  />
-                                )}
-                                <span className="truncate font-display text-sm font-bold text-foreground">
-                                  {n.title}
+                  <div className="overflow-hidden rounded-2xl border border-border/80 bg-surface shadow-card divide-y divide-border/70">
+                    {notifications.map((n) => {
+                      const CatIcon =
+                        n.category === "PAYMENT"
+                          ? CreditCard
+                          : n.category === "COMPLAINT"
+                            ? LifeBuoy
+                            : n.category === "ANNOUNCEMENT"
+                              ? Megaphone
+                              : Bell;
+                      return (
+                        <div
+                          key={n._id}
+                          className={`p-3.5 transition sm:p-4 ${
+                            n.isRead ? "bg-surface" : "bg-primary-soft/25"
+                          }`}
+                        >
+                          <div className="flex items-start gap-3">
+                            <div
+                              className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                                n.isRead
+                                  ? "bg-muted text-muted-foreground"
+                                  : "bg-primary text-white shadow-xs"
+                              }`}
+                            >
+                              <CatIcon className="h-4 w-4" aria-hidden="true" />
+                            </div>
+                            <div className="min-w-0 flex-1 space-y-1">
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="flex min-w-0 items-center gap-1.5">
+                                  {!n.isRead && (
+                                    <span
+                                      aria-label="Unread"
+                                      className="h-2 w-2 shrink-0 rounded-full bg-primary"
+                                    />
+                                  )}
+                                  <span className="truncate font-display text-sm font-bold text-foreground">
+                                    {n.title}
+                                  </span>
+                                </div>
+                                <span className="tabular-nums shrink-0 text-[10px] font-medium text-muted-foreground">
+                                  {formatDateTimeIST(n.createdAt)}
                                 </span>
                               </div>
-                              <StatusPill status={n.category} className="shrink-0" />
-                            </div>
-                            <p className="text-xs leading-relaxed text-muted-foreground">
-                              {n.message}
-                            </p>
-                            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                              <span className="tabular-nums text-[11px] font-medium text-muted-foreground">
-                                {formatDateTimeIST(n.createdAt)}
-                              </span>
-                              {n.actionUrl && (
-                                <Link
-                                  href={n.actionUrl}
-                                  onClick={() => setNotifOpen(false)}
-                                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground shadow-xs transition hover:bg-primary-hover sm:min-h-[36px]"
-                                >
-                                  <span>View Details</span>
-                                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                                </Link>
-                              )}
+                              <p className="text-xs leading-relaxed text-muted-foreground">
+                                {n.message}
+                              </p>
+                              <div className="flex items-center justify-between gap-2 pt-1">
+                                <StatusPill status={n.category} className="h-5 px-2 text-[10px]" />
+                                {n.actionUrl && (
+                                  <Link
+                                    href={n.actionUrl}
+                                    onClick={() => setNotifOpen(false)}
+                                    className="tap-press inline-flex min-h-[34px] items-center gap-1 rounded-full bg-primary-soft px-3 text-xs font-bold text-primary transition hover:bg-primary/15"
+                                  >
+                                    <span>View</span>
+                                    <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                                  </Link>
+                                )}
+                              </div>
                             </div>
                           </div>
                         </div>
-                      </div>
-                    );
-                  })
+                      );
+                    })}
+                  </div>
                 )}
               </ScrollAreaContent>
             </ScrollAreaViewport>
@@ -937,26 +913,6 @@ export function AppShell({ children, expectedRole }) {
             </CommandList>
           </Command>
         </BottomSheet>
-
-        {/* Persistent Wardoo AI Floating Button & Shared Sheet (Tenant-only, hidden if unconfigured) */}
-        {showWardooFab && (
-          <>
-            {!wardooOpen && (
-              <button
-                type="button"
-                aria-label="Open Wardoo AI"
-                onClick={() => setWardooOpen(true)}
-                className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-4 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-primary to-primary-hover text-primary-foreground shadow-elevated ring-2 ring-surface/90 transition hover:scale-105 hover:shadow-lg focus:outline-none focus-visible:ring-4 focus-visible:ring-primary/40 active:scale-95 lg:bottom-6 lg:right-6 lg:h-12 lg:w-auto lg:gap-2 lg:px-4"
-              >
-                <Sparkles className="h-6 w-6 lg:h-4.5 lg:w-4.5" aria-hidden="true" />
-                <span className="hidden font-display text-sm font-semibold lg:inline">
-                  Wardoo AI
-                </span>
-              </button>
-            )}
-            <WardooAiSheet open={wardooOpen} onClose={() => setWardooOpen(false)} />
-          </>
-        )}
       </SidebarProvider>
     </AppShellContext.Provider>
   );

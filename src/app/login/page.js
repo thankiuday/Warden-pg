@@ -2,10 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import {
-  Alert,
-  AlertDescription,
-} from "@/components/keyframery/alert";
+import { Alert, AlertDescription } from "@/components/keyframery/alert";
 import { Badge } from "@/components/keyframery/badge";
 import {
   Building2,
@@ -27,11 +24,10 @@ import {
 import {
   BottomSheet,
   Button,
-  Card,
   InputField,
   OtpField,
-  PasswordField,
 } from "@/components/ui/Primitives.jsx";
+import { PinBoxInput, SheetFooterBar, triggerHaptic } from "@/components/ui/mobile";
 
 const ROLE_HOME = {
   OWNER: "/owner",
@@ -76,6 +72,7 @@ export default function LoginPage() {
     const check = validateSchema(loginSchema, { phone: phone.trim(), pin: pin.trim() });
     if (!check.valid) {
       setFieldErrors(check.errors);
+      triggerHaptic([15, 40, 15]);
       return;
     }
     setFieldErrors({});
@@ -85,9 +82,11 @@ export default function LoginPage() {
         method: "POST",
         body: check.data,
       });
+      triggerHaptic(12);
       showToast(`Welcome back, ${data.user.name}`);
       router.replace(ROLE_HOME[data.user.role] || "/tenant");
     } catch (err) {
+      triggerHaptic([15, 40, 15]);
       setErrorMsg(err.message);
     } finally {
       setLoading(false);
@@ -155,7 +154,7 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen w-full bg-background lg:grid lg:grid-cols-12">
+    <div className="min-h-dvh w-full bg-background lg:grid lg:grid-cols-12">
       {/* Left Brand / Product Context Panel (Desktop) */}
       <div className="hidden flex-col justify-between border-r border-border bg-surface p-10 lg:col-span-5 lg:flex xl:p-14">
         <div className="flex items-center gap-3">
@@ -193,7 +192,7 @@ export default function LoginPage() {
               {
                 icon: CheckCircle2,
                 title: "Role-Specific Workspaces",
-                desc: "Dedicated mobile-first portals for Tenants, Wardens, and Owners.",
+                desc: "Dedicated app-style portals for Tenants, Wardens, and Owners.",
               },
               {
                 icon: ShieldCheck,
@@ -222,16 +221,27 @@ export default function LoginPage() {
         </p>
       </div>
 
-      {/* Right Sign-In Column */}
-      <div className="flex min-h-screen flex-col items-center justify-center px-4 py-8 sm:px-6 lg:col-span-7">
-        <div className="w-full min-w-0 max-w-md">
-          <div className="mb-6 flex flex-col items-center text-center lg:items-start lg:text-left">
-            <div className="mb-3.5 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-primary to-primary-hover text-primary-foreground shadow-elevated lg:hidden">
-              <Building2 className="h-7 w-7" aria-hidden="true" />
-            </div>
-            <Badge variant="secondary" className="mb-2.5 lg:hidden">
-              Warden PG · Resident &amp; Staff App
-            </Badge>
+      {/* Mobile App Hero + Sheet-Style Login / Desktop Sign-In Column */}
+      <div className="flex min-h-dvh flex-col bg-gradient-to-br from-slate-900 via-indigo-950 to-indigo-900 lg:col-span-7 lg:items-center lg:justify-center lg:bg-none lg:px-6 lg:py-8">
+        {/* Mobile Brand Hero Strip */}
+        <div className="flex flex-col items-start px-5 pb-8 pt-[calc(2.5rem+env(safe-area-inset-top))] text-white lg:hidden">
+          <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-white/15 ring-1 ring-white/20 backdrop-blur-sm">
+            <Building2 className="h-6 w-6 text-white" aria-hidden="true" />
+          </div>
+          <span className="text-[11px] font-bold uppercase tracking-widest text-indigo-200">
+            Warden PG
+          </span>
+          <h1 className="mt-1 font-display text-2xl font-bold leading-tight tracking-tight">
+            Smart living, made effortless.
+          </h1>
+          <p className="mt-1 text-xs text-indigo-200/90">
+            Rent, Wi-Fi, receipts &amp; support for residents and staff.
+          </p>
+        </div>
+
+        {/* White rounded-t-3xl sheet on mobile, crisp elevated card on desktop */}
+        <div className="flex flex-1 flex-col rounded-t-[2rem] bg-surface px-5 pb-[calc(1.75rem+env(safe-area-inset-bottom))] pt-7 shadow-[0_-12px_40px_rgba(15,23,42,0.2)] lg:w-full lg:max-w-md lg:flex-initial lg:rounded-3xl lg:border lg:border-border lg:p-8 lg:shadow-elevated">
+          <div className="mb-5 hidden lg:block">
             <h1 className="font-display text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
               Welcome back
             </h1>
@@ -240,90 +250,91 @@ export default function LoginPage() {
             </p>
           </div>
 
-          <Card className="rounded-3xl p-6 shadow-elevated sm:p-7">
-            <form onSubmit={handleLogin} className="space-y-4">
-              <InputField
-                id="login-phone"
-                name="phone"
-                label="Mobile Number"
-                type="tel"
-                inputMode="numeric"
-                maxLength={10}
-                clearable
-                placeholder="10-digit Indian mobile"
-                value={phone}
-                error={fieldErrors.phone}
-                onValueChange={(v, details) => {
-                  const clean = String(v).replace(/\D/g, "").slice(0, 10);
-                  if (clean === phone && clean !== String(v)) {
-                    details?.cancel?.();
-                    return;
-                  }
-                  setFieldErrors((prev) => ({ ...prev, phone: undefined }));
-                  setPhone(clean);
-                }}
-                required
-                autoComplete="tel"
-              />
+          <div className="mb-5 lg:hidden">
+            <h2 className="font-display text-lg font-bold text-foreground">
+              Sign in to continue
+            </h2>
+            <p className="text-xs text-muted-foreground">
+              Enter your registered mobile number &amp; 4-digit PIN
+            </p>
+          </div>
 
-              <PasswordField
+          <form onSubmit={handleLogin} className="flex flex-1 flex-col space-y-5">
+            <InputField
+              id="login-phone"
+              name="phone"
+              label="Mobile Number (+91)"
+              type="tel"
+              inputMode="numeric"
+              maxLength={10}
+              clearable
+              placeholder="10-digit mobile number"
+              value={phone}
+              error={fieldErrors.phone}
+              onValueChange={(v, details) => {
+                const clean = String(v).replace(/\D/g, "").slice(0, 10);
+                if (clean === phone && clean !== String(v)) {
+                  details?.cancel?.();
+                  return;
+                }
+                setFieldErrors((prev) => ({ ...prev, phone: undefined }));
+                setPhone(clean);
+              }}
+              required
+              autoComplete="tel"
+            />
+
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="login-pin" className="text-sm font-semibold text-foreground">
+                  4-Digit PIN
+                </label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRecPhone(phone);
+                    setRecStep(1);
+                    setRecoveryOpen(true);
+                  }}
+                  className="tap-press rounded-full px-2 py-1 text-xs font-bold text-primary hover:bg-primary-soft"
+                >
+                  Forgot PIN?
+                </button>
+              </div>
+              <PinBoxInput
                 id="login-pin"
                 name="pin"
-                label="4-Digit PIN"
-                inputMode="numeric"
-                maxLength={4}
-                placeholder="••••"
                 value={pin}
+                masked
                 error={fieldErrors.pin}
-                onValueChange={(v, details) => {
-                  const clean = String(v).replace(/\D/g, "").slice(0, 4);
-                  if (clean === pin && clean !== String(v)) {
-                    details?.cancel?.();
-                    return;
-                  }
+                onValueChange={(val) => {
                   setFieldErrors((prev) => ({ ...prev, pin: undefined }));
-                  setPin(clean);
+                  setPin(val);
                 }}
                 required
-                autoComplete="current-password"
-                enterKeyHint="go"
-                pattern="[0-9]*"
               />
+            </div>
 
-              {errorMsg && (
-                <Alert variant="destructive" role="alert">
-                  <AlertDescription>{errorMsg}</AlertDescription>
-                </Alert>
-              )}
+            {errorMsg && (
+              <Alert variant="destructive" role="alert">
+                <AlertDescription>{errorMsg}</AlertDescription>
+              </Alert>
+            )}
 
-              <Button type="submit" loading={loading} className="h-12 w-full rounded-2xl text-sm font-bold shadow-sm">
+            <div className="mt-auto space-y-3 pt-2 lg:mt-0">
+              <Button
+                type="submit"
+                loading={loading}
+                className="h-12 w-full rounded-2xl text-sm font-bold shadow-sm"
+              >
                 <Lock className="h-4 w-4" aria-hidden="true" />
                 Sign In Securely
               </Button>
-
-              <p className="text-center text-xs text-muted-foreground">
-                You&apos;ll stay signed in for 30 days on this device.
+              <p className="text-center text-[11px] text-muted-foreground">
+                Stays signed in for 30 days on this device · Need help? Ask your PG Warden.
               </p>
-            </form>
-
-            <div className="mt-4 border-t border-border pt-3 text-center">
-              <button
-                type="button"
-                onClick={() => {
-                  setRecPhone(phone);
-                  setRecStep(1);
-                  setRecoveryOpen(true);
-                }}
-                className="inline-flex min-h-[44px] items-center justify-center rounded-xl px-3 text-xs font-semibold text-primary transition hover:bg-primary-soft"
-              >
-                Forgot your 4-digit PIN? Recover via Email
-              </button>
             </div>
-          </Card>
-
-          <p className="mt-5 text-center text-xs text-muted-foreground">
-            Need help? Contact your PG Owner or Warden for an in-person PIN reset.
-          </p>
+          </form>
         </div>
       </div>
 
@@ -331,8 +342,14 @@ export default function LoginPage() {
         open={recoveryOpen}
         onClose={() => setRecoveryOpen(false)}
         title="PIN Recovery"
-        subtitle="Reset your 4-digit PIN using a 6-digit email verification code"
+        subtitle={`Step ${recStep} of 2 · Reset via registered email`}
       >
+        {/* Subtle Step Progress Indicator */}
+        <div className="mb-4 flex gap-1.5">
+          <span className="h-1 flex-1 rounded-full bg-primary" />
+          <span className={`h-1 flex-1 rounded-full ${recStep === 2 ? "bg-primary" : "bg-muted"}`} />
+        </div>
+
         {recStep === 1 ? (
           <form onSubmit={handleRequestCode} className="space-y-4">
             <InputField
@@ -358,15 +375,17 @@ export default function LoginPage() {
               }}
               required
             />
-            <Button type="submit" loading={recLoading} className="w-full">
-              <Smartphone className="h-4 w-4" aria-hidden="true" />
-              Send 6-Digit Email Code
-            </Button>
+            <SheetFooterBar>
+              <Button type="submit" loading={recLoading} className="w-full">
+                <Smartphone className="h-4 w-4" aria-hidden="true" />
+                Send 6-Digit Email Code
+              </Button>
+            </SheetFooterBar>
           </form>
         ) : (
           <form onSubmit={handleConfirmRecovery} className="space-y-4">
             <p className="rounded-xl bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
-              Verification code requested for mobile{" "}
+              Verification code requested for{" "}
               <strong className="tabular-nums text-foreground">{maskPhone(recPhone)}</strong>
             </p>
             <OtpField
@@ -385,55 +404,42 @@ export default function LoginPage() {
                 setRecErrors((prev) => ({ ...prev, code: undefined }));
                 setRecCode(clean);
               }}
-              helper="Enter or paste the 6-digit code sent to your registered email"
+              helper="Enter or paste the code sent to your email"
               required
             />
-            <PasswordField
+            <PinBoxInput
               id="rec-new-pin"
               name="newPin"
               label="New 4-Digit PIN"
-              inputMode="numeric"
-              maxLength={4}
-              placeholder="••••"
               value={recNewPin}
+              masked
               error={recErrors.newPin}
-              onValueChange={(v, details) => {
-                const clean = String(v).replace(/\D/g, "").slice(0, 4);
-                if (clean === recNewPin && clean !== String(v)) {
-                  details?.cancel?.();
-                  return;
-                }
+              onValueChange={(val) => {
                 setRecErrors((prev) => ({ ...prev, newPin: undefined }));
-                setRecNewPin(clean);
+                setRecNewPin(val);
               }}
               required
-              autoComplete="new-password"
-              pattern="[0-9]*"
             />
             <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="text-muted-foreground">Didn&apos;t receive the code?</span>
+              <span className="text-muted-foreground">Didn&apos;t receive it?</span>
               <button
                 type="button"
                 disabled={resendCooldown > 0 || recLoading}
                 onClick={() => requestCodeForPhone(recPhone)}
-                className="min-h-[36px] rounded-lg px-2 font-semibold text-primary transition hover:bg-primary-soft disabled:cursor-not-allowed disabled:opacity-50"
+                className="min-h-[36px] rounded-lg px-2 font-semibold text-primary hover:bg-primary-soft disabled:opacity-50"
               >
                 {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : "Resend Code"}
               </button>
             </div>
-            <div className="flex gap-2">
-              <Button
-                variant="secondary"
-                className="flex-1"
-                onClick={() => setRecStep(1)}
-              >
+            <SheetFooterBar>
+              <Button variant="secondary" onClick={() => setRecStep(1)}>
                 Back
               </Button>
               <Button type="submit" loading={recLoading} className="flex-1">
                 <KeyRound className="h-4 w-4" aria-hidden="true" />
                 Reset PIN
               </Button>
-            </div>
+            </SheetFooterBar>
           </form>
         )}
       </BottomSheet>

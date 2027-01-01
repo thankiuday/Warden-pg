@@ -644,10 +644,10 @@ export function OnboardingStepperForm({ bed, busy, onSubmit, actorRole = "OWNER"
           </div>
         </StepperPanel>
 
-        <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
+        <div className="sticky -bottom-5 -mx-5 mt-3 flex items-center justify-between gap-2.5 border-t border-border/80 bg-surface/95 px-5 py-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom))] backdrop-blur-md sm:-bottom-6 sm:-mx-6 sm:px-6 sm:pb-4">
           <StepperPrevious
             type="button"
-            className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-border bg-surface px-4 py-2 text-xs font-semibold text-foreground hover:bg-muted disabled:opacity-40"
+            className="tap-press inline-flex min-h-[44px] items-center justify-center rounded-xl border border-border bg-surface px-4 py-2 text-xs font-semibold text-foreground hover:bg-muted disabled:opacity-40"
           >
             Back
           </StepperPrevious>
@@ -657,12 +657,12 @@ export function OnboardingStepperForm({ bed, busy, onSubmit, actorRole = "OWNER"
               key="onboarding-next-btn"
               type="button"
               onClick={handleNextStep}
-              className="min-h-[44px]"
+              className="min-h-[44px] flex-1 sm:flex-initial"
             >
               Next Step
             </Button>
           ) : (
-            <Button key="onboarding-submit-btn" type="submit" loading={busy}>
+            <Button key="onboarding-submit-btn" type="submit" loading={busy} className="flex-1 sm:flex-initial">
               Complete Onboarding
             </Button>
           )}

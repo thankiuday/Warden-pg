@@ -5,6 +5,11 @@ import sharp from "sharp";
 import { getEnv } from "./env.js";
 import { getMonthKey } from "./ist.js";
 import { AppError } from "./apiResponse.js";
+import {
+  deleteRemoteResource,
+  isCloudinaryConfigured,
+  uploadBufferAndVerify,
+} from "./cloudinary.js";
 
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024; // 10 MB raw upload cap
 const TARGET_WEBP_BYTES = 80 * 1024; // ~80 KB target
@@ -95,9 +100,16 @@ async function compressToTargetWebP(buffer) {
   return bestBuffer;
 }
 
+export function shouldUseCloudinaryStorage() {
+  const { storageMode } = getEnv();
+  return storageMode === "cloudinary" && isCloudinaryConfigured();
+}
+
 /**
- * Process and persist an uploaded file outside the application repository under:
- * <UPLOAD_ROOT>/YYYY-MM/<category>-<uuid>.<ext>
+ * Process and persist an uploaded file:
+ * - On VPS (`STORAGE_MODE=local`): writes to <UPLOAD_ROOT>/YYYY-MM/<category>-<uuid>.<ext>.
+ * - On Vercel / serverless (`STORAGE_MODE=cloudinary` + Cloudinary env configured):
+ *   uploads directly to Cloudinary so files persist across cold starts and instances.
  */
 export async function saveUploadedFile({
   file, // Web File or { buffer, originalName }
@@ -155,6 +167,26 @@ export async function saveUploadedFile({
     ext = "webp";
   }
 
+  if (shouldUseCloudinaryStorage()) {
+    const resourceType = finalMime === "application/pdf" ? "raw" : "image";
+    const uploaded = await uploadBufferAndVerify({
+      buffer: finalBuffer,
+      subFolder: `uploads/${safeMonth}/${safeCat}`,
+      resourceType,
+      publicId: resourceType === "raw" ? `${safeCat}-${uniqueId}.${ext}` : `${safeCat}-${uniqueId}`,
+    });
+
+    return {
+      relativePath: "",
+      absolutePath: "",
+      mimeType: finalMime,
+      fileSize: finalBuffer.length,
+      cloudinaryUrl: uploaded.secureUrl,
+      cloudinaryPublicId: uploaded.publicId,
+      cloudinaryResourceType: uploaded.resourceType || resourceType,
+    };
+  }
+
   const relativePath = path.join(safeMonth, `${safeCat}-${uniqueId}.${ext}`);
   const absolutePath = resolveSafeUploadPath(relativePath);
 
@@ -166,7 +198,26 @@ export async function saveUploadedFile({
     absolutePath,
     mimeType: finalMime,
     fileSize: finalBuffer.length,
+    cloudinaryUrl: "",
+    cloudinaryPublicId: "",
   };
+}
+
+/**
+ * Best-effort cleanup of a newly uploaded file (local disk or Cloudinary) after a DB error.
+ */
+export async function cleanupUploadedFile(fileMeta) {
+  if (!fileMeta) return false;
+  if (fileMeta.relativePath) {
+    return safeDeleteLocalFile(fileMeta.relativePath);
+  }
+  if (fileMeta.cloudinaryPublicId) {
+    const resourceType =
+      fileMeta.cloudinaryResourceType ||
+      (fileMeta.mimeType === "application/pdf" ? "raw" : "image");
+    return deleteRemoteResource(fileMeta.cloudinaryPublicId, resourceType);
+  }
+  return false;
 }
 
 export async function safeDeleteLocalFile(relativeOrAbsolutePath) {

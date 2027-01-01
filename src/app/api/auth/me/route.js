@@ -6,7 +6,6 @@ import {
   requireAuth,
   sanitizeUserForActor,
 } from "@/lib/rbac.js";
-import { isAssistantConfigured } from "@/lib/assistant/config.js";
 import { MeterReading, Notification, PaymentClaim, RoomBed, Ticket } from "@/models/index.js";
 
 export const dynamic = "force-dynamic";
@@ -73,9 +72,6 @@ export async function GET(request) {
       user: sanitized,
       unreadNotifications,
       navBadges,
-      features: {
-        wardooAiEnabled: user.role === "TENANT" && isAssistantConfigured(),
-      },
     });
   } catch (err) {
     const res = handleApiError(err);

@@ -166,6 +166,48 @@ const PILL_CONFIG = {
     icon: Info,
   },
 
+  PENDING_APPROVAL: {
+    variant: "secondary",
+    cls: "bg-warning-soft text-warning shadow-[inset_0_0_0_1px_rgb(180_83_9/0.25)]",
+    icon: Clock,
+  },
+  PARTIALLY_PAID: {
+    variant: "secondary",
+    cls: "bg-warning-soft text-warning shadow-[inset_0_0_0_1px_rgb(180_83_9/0.25)]",
+    icon: Clock,
+  },
+  PARTIAL: {
+    variant: "secondary",
+    cls: "bg-warning-soft text-warning shadow-[inset_0_0_0_1px_rgb(180_83_9/0.25)]",
+    icon: Clock,
+  },
+  PENDING_VERIFICATION: {
+    variant: "secondary",
+    cls: "bg-info-soft text-info shadow-[inset_0_0_0_1px_rgb(3_105_161/0.2)]",
+    icon: Clock,
+  },
+  PENDING_PROOF: {
+    variant: "secondary",
+    cls: "bg-info-soft text-info shadow-[inset_0_0_0_1px_rgb(3_105_161/0.2)]",
+    icon: Clock,
+  },
+  REVIEW: {
+    variant: "secondary",
+    cls: "bg-info-soft text-info shadow-[inset_0_0_0_1px_rgb(3_105_161/0.2)]",
+    icon: Clock,
+  },
+  SENT: {
+    variant: "secondary",
+    cls: "bg-primary-soft text-primary shadow-[inset_0_0_0_1px_rgb(79_70_229/0.2)]",
+    icon: Info,
+  },
+  UNPAID: { variant: "destructive", cls: "", icon: AlertTriangle },
+  DUE: {
+    variant: "secondary",
+    cls: "bg-warning-soft text-warning shadow-[inset_0_0_0_1px_rgb(180_83_9/0.25)]",
+    icon: Clock,
+  },
+
   OVERDUE: { variant: "destructive", cls: "", icon: AlertTriangle },
   URGENT: { variant: "destructive", cls: "", icon: AlertTriangle },
   REJECTED: { variant: "destructive", cls: "", icon: AlertTriangle },

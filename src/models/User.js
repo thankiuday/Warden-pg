@@ -44,6 +44,8 @@ const UserSchema = new mongoose.Schema(
     kycIdMasked: { type: String, default: "" },
     kycDocUrl: { type: String, default: "" },
     kycLocalPath: { type: String, select: false, default: "" },
+    kycCloudinaryUrl: { type: String, default: "" },
+    kycCloudinaryPublicId: { type: String, default: "" },
     policeVerificationStatus: {
       type: String,
       enum: POLICE_STATUSES,
@@ -81,6 +83,7 @@ const UserSchema = new mongoose.Schema(
       enum: BILLING_CYCLE_TYPES,
       default: "FIXED_FIRST",
     },
+    agreementAcceptedAt: { type: Date, default: null },
 
     // Security & recovery state
     tokenVersion: { type: Number, default: 1, min: 1 },

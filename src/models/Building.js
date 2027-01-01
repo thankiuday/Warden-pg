@@ -41,6 +41,11 @@ const BuildingSchema = new mongoose.Schema(
       enum: ["EQUAL_ROOMMATES", "PRORATA_DAYS", ""],
       default: "",
     },
+    utilityBillingCycle: {
+      type: String,
+      enum: ["BI_MONTHLY", "MONTHLY"],
+      default: "BI_MONTHLY",
+    },
     houseRules: { type: [String], default: [] },
 
     isDefault: { type: Boolean, default: false },

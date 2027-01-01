@@ -709,6 +709,8 @@ export function FileInputField({
     }
 
     let finalFile = raw;
+    // Immediately pass the raw file so a quick submit before compression finishes still sends it
+    onFileChange?.(raw);
     if (compressImage && COMPRESSIBLE_IMAGE_TYPES.has(raw.type)) {
       setCompressing(true);
       const compressed = await compressImageFile(raw, { maxWidth, quality });
@@ -724,7 +726,9 @@ export function FileInputField({
       wasCompressed: finalFile.size < raw.size,
       isPdf: raw.type === "application/pdf",
     });
-    onFileChange?.(finalFile);
+    if (finalFile !== raw) {
+      onFileChange?.(finalFile);
+    }
   };
 
   return (
@@ -733,7 +737,7 @@ export function FileInputField({
       <FileInput
         accept={accept}
         maxFiles={1}
-        onFilesChange={handleFilesChange}
+        onValueChange={handleFilesChange}
         className="w-full max-w-none space-y-2"
       >
         <FileInputDropzone className="py-4">

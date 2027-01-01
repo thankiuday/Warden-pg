@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { Badge } from "@/components/keyframery/badge";
@@ -12,9 +11,8 @@ import {
   MenuTrigger,
 } from "@/components/keyframery/menu";
 import {
-  ArrowRight,
-  BedDouble,
   Building2,
+  ChevronRight,
   Layers,
   MapPin,
   MoreVertical,
@@ -32,13 +30,13 @@ import { useToast } from "@/components/ui/ClientProviders.jsx";
 import {
   AppMeter,
   Button,
-  Card,
   ConfirmDialog,
   EmptyState,
   ErrorState,
   SkeletonCard,
   StatusPill,
 } from "@/components/ui/Primitives.jsx";
+import { FabButton, PullToRefresh } from "@/components/ui/mobile";
 import { formatINR } from "@/lib/clientFormat.js";
 
 const GENDER_LABEL = {
@@ -84,11 +82,11 @@ export default function OwnerBuildingsPage() {
       acc.beds += b.stats?.totalBeds || 0;
       acc.occupied += b.stats?.occupiedBeds || 0;
       acc.vacant += b.stats?.vacantBeds || 0;
-      acc.acRooms += b.stats?.acRooms || 0;
       return acc;
     },
-    { rooms: 0, beds: 0, occupied: 0, vacant: 0, acRooms: 0 }
+    { rooms: 0, beds: 0, occupied: 0, vacant: 0 }
   );
+  const occPct = totals.beds > 0 ? Math.round((totals.occupied / totals.beds) * 100) : 0;
 
   const handleDelete = async () => {
     if (!deleteTarget?._id) return;
@@ -106,12 +104,13 @@ export default function OwnerBuildingsPage() {
   };
 
   return (
-    <>
-      <div className="space-y-5">
+    <PullToRefresh onRefresh={loadBuildings}>
+      <div className="space-y-4 pb-16 lg:pb-0">
         <PropertySwitch active="buildings" />
         <PageHeader
           title="PG Buildings & Floor Setup"
           description="Create multiple PG buildings, set up floor-wise AC / Non-AC rooms, and manage beds cleanly."
+          hideActionsOnMobile
           actions={
             <Button
               onClick={() => {
@@ -125,46 +124,46 @@ export default function OwnerBuildingsPage() {
           }
         />
 
-        {/* Portfolio Summary Strip */}
+        {/* Slim Portfolio Summary Strip (replaces 4 tall KPI cards) */}
         {buildings.length > 0 && (
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Card className="space-y-1">
-              <p className="text-xs font-medium text-muted-foreground">Total Buildings</p>
-              <p className="tabular-nums font-display text-2xl font-bold text-foreground">
+          <div className="grid grid-cols-4 divide-x divide-border/70 rounded-2xl border border-border/80 bg-surface py-3 text-center shadow-card">
+            <div className="px-1.5">
+              <p className="tabular-nums font-display text-lg font-bold text-foreground">
                 {buildings.length}
               </p>
-              <p className="text-[11px] text-muted-foreground">
-                {totals.rooms} rooms ({totals.acRooms} AC)
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                Bldgs
               </p>
-            </Card>
-            <Card className="space-y-1">
-              <p className="text-xs font-medium text-muted-foreground">Total Beds</p>
-              <p className="tabular-nums font-display text-2xl font-bold text-foreground">
+            </div>
+            <div className="px-1.5">
+              <p className="tabular-nums font-display text-lg font-bold text-foreground">
                 {totals.beds}
               </p>
-              <p className="text-[11px] text-muted-foreground">
-                {totals.occupied} occupied
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                Beds
               </p>
-            </Card>
-            <Card className="space-y-1">
-              <p className="text-xs font-medium text-muted-foreground">Vacant Beds</p>
-              <p className="tabular-nums font-display text-2xl font-bold text-success">
+            </div>
+            <div className="px-1.5">
+              <p className="tabular-nums font-display text-lg font-bold text-success">
                 {totals.vacant}
               </p>
-              <p className="text-[11px] text-muted-foreground">Ready to assign</p>
-            </Card>
-            <Card className="space-y-1">
-              <p className="text-xs font-medium text-muted-foreground">Occupancy Rate</p>
-              <p className="tabular-nums font-display text-2xl font-bold text-foreground">
-                {totals.beds > 0 ? Math.round((totals.occupied / totals.beds) * 100) : 0}%
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                Vacant
               </p>
-              <p className="text-[11px] text-muted-foreground">Across all buildings</p>
-            </Card>
+            </div>
+            <div className="px-1.5">
+              <p className="tabular-nums font-display text-lg font-bold text-primary">
+                {occPct}%
+              </p>
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                Occ
+              </p>
+            </div>
           </div>
         )}
 
         {loading ? (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <SkeletonCard lines={4} />
             <SkeletonCard lines={4} />
           </div>
@@ -178,7 +177,7 @@ export default function OwnerBuildingsPage() {
           <EmptyState
             icon={Building2}
             title="Create your first PG building"
-            description="Start by naming your building (e.g., Sunrise Residency). Right after, you can generate floor-wise AC & Non-AC rooms and beds in seconds."
+            description="Name your building first, then generate floor-wise AC & Non-AC rooms and beds in seconds."
             action={
               <Button
                 onClick={() => {
@@ -192,36 +191,48 @@ export default function OwnerBuildingsPage() {
             }
           />
         ) : (
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {buildings.map((b) => {
               const s = b.stats || {};
               return (
-                <Card key={b._id} className="flex flex-col justify-between gap-4">
-                  <div className="space-y-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0 space-y-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <Badge variant="secondary" className="font-mono text-[10px] font-bold">
-                            {b.code}
-                          </Badge>
-                          <Badge variant="secondary" className="text-[10px]">
-                            {GENDER_LABEL[b.genderPolicy] || "Co-Living"}
-                          </Badge>
-                          {b.status !== "ACTIVE" && <StatusPill status={b.status} />}
-                        </div>
-                        <h2 className="truncate font-display text-lg font-bold text-foreground">
-                          {b.name}
-                        </h2>
-                        {(b.address || b.city) && (
-                          <p className="flex items-center gap-1 truncate text-xs text-muted-foreground">
-                            <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                            <span className="truncate">
-                              {[b.address, b.city].filter(Boolean).join(", ")}
-                            </span>
-                          </p>
-                        )}
+                <div
+                  key={b._id}
+                  onClick={() => router.push(`/owner/buildings/${b._id}`)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      router.push(`/owner/buildings/${b._id}`);
+                    }
+                  }}
+                  className="tap-press flex cursor-pointer flex-col gap-3 rounded-2xl border border-border/80 bg-surface p-4 shadow-card transition hover:border-primary/40 hover:shadow-elevated"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Badge variant="secondary" className="font-mono text-[10px] font-bold">
+                          {b.code}
+                        </Badge>
+                        <Badge variant="secondary" className="text-[10px]">
+                          {GENDER_LABEL[b.genderPolicy] || "Co-Living"}
+                        </Badge>
+                        {b.status !== "ACTIVE" && <StatusPill status={b.status} />}
                       </div>
+                      <h2 className="truncate font-display text-base font-bold text-foreground sm:text-lg">
+                        {b.name}
+                      </h2>
+                      {(b.address || b.city) && (
+                        <p className="flex items-center gap-1 truncate text-xs text-muted-foreground">
+                          <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          <span className="truncate">
+                            {[b.address, b.city].filter(Boolean).join(", ")}
+                          </span>
+                        </p>
+                      )}
+                    </div>
 
+                    <div onClick={(e) => e.stopPropagation()}>
                       <Menu
                         onAction={(act) => {
                           if (act === "edit") {
@@ -236,7 +247,7 @@ export default function OwnerBuildingsPage() {
                       >
                         <MenuTrigger
                           aria-label={`Actions for ${b.name}`}
-                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg px-0 text-muted-foreground shadow-none hover:bg-muted hover:text-foreground"
+                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl px-0 text-muted-foreground shadow-none hover:bg-muted hover:text-foreground"
                         >
                           <MoreVertical className="h-4 w-4" aria-hidden="true" />
                         </MenuTrigger>
@@ -262,68 +273,52 @@ export default function OwnerBuildingsPage() {
                         </MenuContent>
                       </Menu>
                     </div>
+                  </div>
 
-                    <AppMeter
-                      label="Occupancy"
-                      value={s.occupiedBeds || 0}
-                      max={Math.max(1, s.totalBeds || 0)}
-                      valueText={`${s.occupiedBeds || 0} / ${s.totalBeds || 0} beds`}
-                    />
+                  <AppMeter
+                    label="Occupancy"
+                    value={s.occupiedBeds || 0}
+                    max={Math.max(1, s.totalBeds || 0)}
+                    valueText={`${s.occupiedBeds || 0} / ${s.totalBeds || 0}`}
+                  />
 
-                    <div className="grid grid-cols-3 gap-2 rounded-xl bg-background/70 p-2.5 text-center text-xs">
-                      <div>
-                        <p className="tabular-nums font-bold text-foreground">{b.totalFloors}</p>
-                        <p className="text-[11px] text-muted-foreground">Floors</p>
-                      </div>
-                      <div>
-                        <p className="tabular-nums font-bold text-foreground">{s.totalRooms || 0}</p>
-                        <p className="text-[11px] text-muted-foreground">Rooms</p>
-                      </div>
-                      <div>
-                        <p className="tabular-nums font-bold text-success">{s.vacantBeds || 0}</p>
-                        <p className="text-[11px] text-muted-foreground">Vacant</p>
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
-                      <span className="inline-flex items-center gap-1 rounded-lg bg-info-soft px-2 py-0.5 font-semibold text-info">
-                        <Snowflake className="h-3 w-3" aria-hidden="true" />
-                        {s.acRooms || 0} AC
+                  <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="tabular-nums">
+                        {b.totalFloors} Fl · {s.totalRooms || 0} Rm
                       </span>
-                      <span className="inline-flex items-center gap-1 rounded-lg bg-muted px-2 py-0.5 font-semibold text-foreground">
-                        <BedDouble className="h-3 w-3" aria-hidden="true" />
-                        {s.nonAcRooms || 0} Non-AC
+                      <span className="tabular-nums font-bold text-success">
+                        {s.vacantBeds || 0} vacant
                       </span>
-                      {(s.potentialMonthlyRentPaise || 0) > 0 && (
-                        <span className="tabular-nums ml-auto font-semibold text-foreground">
-                          {formatINR(s.potentialMonthlyRentPaise)}/mo
+                      {(s.acRooms || 0) > 0 && (
+                        <span className="inline-flex items-center gap-0.5 text-info font-semibold">
+                          <Snowflake className="h-3 w-3" aria-hidden="true" />
+                          {s.acRooms}
                         </span>
                       )}
                     </div>
+                    <span className="inline-flex items-center gap-0.5 font-bold text-primary">
+                      {(s.potentialMonthlyRentPaise || 0) > 0
+                        ? formatINR(s.potentialMonthlyRentPaise)
+                        : "Open"}
+                      <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </span>
                   </div>
-
-                  <div className="flex gap-2 border-t border-border pt-3">
-                    <Button
-                      variant="secondary"
-                      onClick={() => setBulkTarget(b)}
-                      className="min-h-[40px] flex-1 text-xs"
-                    >
-                      <Layers className="h-3.5 w-3.5" aria-hidden="true" />
-                      Add Rooms
-                    </Button>
-                    <Link
-                      href={`/owner/buildings/${b._id}`}
-                      className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-primary px-3 text-xs font-semibold text-primary-foreground shadow-sm transition hover:opacity-95"
-                    >
-                      Manage Floors
-                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                    </Link>
-                  </div>
-                </Card>
+                </div>
               );
             })}
           </div>
         )}
+
+        <FabButton
+          icon={Plus}
+          label="Building"
+          onClick={() => {
+            setEditTarget(null);
+            setFormOpen(true);
+          }}
+          className="lg:hidden"
+        />
       </div>
 
       <BuildingFormSheet
@@ -363,6 +358,6 @@ export default function OwnerBuildingsPage() {
             : ""
         }
       />
-    </>
+    </PullToRefresh>
   );
 }

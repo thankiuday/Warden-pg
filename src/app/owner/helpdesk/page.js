@@ -18,6 +18,7 @@ import {
   SwitchField,
   TextareaField,
 } from "@/components/ui/Primitives.jsx";
+import { FabButton, SheetFooterBar } from "@/components/ui/mobile";
 import { formatDateDDMMMYYYY } from "@/lib/clientFormat.js";
 
 export default function OwnerHelpdeskPage() {
@@ -95,6 +96,7 @@ export default function OwnerHelpdeskPage() {
         <PageHeader
           title="Helpdesk & Announcements"
           description="Includes confidential DIRECT_OWNER escalations and pinned PG notices."
+          hideActionsOnMobile={activeTab !== "notices"}
           actions={
             <Button onClick={() => setAnnOpen(true)}>
               <Plus className="h-4 w-4" aria-hidden="true" />
@@ -171,6 +173,7 @@ export default function OwnerHelpdeskPage() {
             id="ann-msg"
             name="message"
             label="Message"
+            placeholder="Write the notice details for residents…"
             rows={3}
             required
             value={message}
@@ -198,11 +201,22 @@ export default function OwnerHelpdeskPage() {
             checked={isPinned}
             onCheckedChange={setIsPinned}
           />
-          <Button type="submit" loading={saving} className="w-full">
-            Publish Announcement
-          </Button>
+          <SheetFooterBar>
+            <Button type="submit" loading={saving} className="w-full">
+              Publish Announcement
+            </Button>
+          </SheetFooterBar>
         </form>
       </BottomSheet>
+
+      {activeTab === "notices" && (
+        <FabButton
+          icon={Plus}
+          label="Notice"
+          onClick={() => setAnnOpen(true)}
+          className="lg:hidden"
+        />
+      )}
     </>
   );
 }
