@@ -154,7 +154,7 @@ export async function submitPaymentClaim({ actor, data, file = null, request = n
       category: "PAYMENT",
       relatedEntityType: "PaymentClaim",
       relatedEntityId: claim._id,
-      actionUrl: data.paidTo === "WARDEN" ? "/warden/verify" : "/owner/billing",
+      actionUrl: data.paidTo === "WARDEN" ? "/warden/verify" : "/owner/billing?tab=claims",
     });
 
     await recordAuditLog({
@@ -323,7 +323,7 @@ export async function verifyPaymentClaim({
       category: "PAYMENT",
       relatedEntityType: "PaymentClaim",
       relatedEntityId: claim._id,
-      actionUrl: "/tenant/payments",
+      actionUrl: "/tenant/payments?tab=claims",
     });
 
     if (tenant?.email && settings.emailNotificationsEnabled) {
@@ -368,7 +368,7 @@ export async function verifyPaymentClaim({
     category: "PAYMENT",
     relatedEntityType: "PaymentClaim",
     relatedEntityId: claim._id,
-    actionUrl: "/tenant/payments",
+    actionUrl: "/tenant/payments?tab=claims",
   });
 
   if (tenant?.email && settings.emailNotificationsEnabled) {

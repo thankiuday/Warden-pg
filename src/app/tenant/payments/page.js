@@ -157,7 +157,10 @@ export default function TenantPaymentsPage() {
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
     if (params.get("upload") === "1") setSheetOpen(true);
-    if (params.get("tab") === "ac-bills") setActiveTab("ac-bills");
+    const tab = params.get("tab");
+    if (tab && ["qr", "ac-bills", "cycles", "claims"].includes(tab)) {
+      setActiveTab(tab);
+    }
   }, []);
 
   // Detect return from GPay / PhonePe / Paytm
@@ -198,6 +201,20 @@ export default function TenantPaymentsPage() {
     0
   );
   const openCycles = subscriptions.filter((s) => s.status !== "CLOSED");
+  const openCycleIds = new Set(openCycles.map((s) => String(s._id)));
+  const latestRejectedClaim = claims.find(
+    (c) => c.status === "REJECTED" && openCycleIds.has(String(c.subscriptionId))
+  );
+
+  const openReuploadForClaim = (claim) => {
+    if (claim?.subscriptionId) setSelectedSubId(String(claim.subscriptionId));
+    if (claim?.paidTo) setPaidTo(claim.paidTo);
+    if (claim?.amountPaid > 0) setAmountRupees(String(Number(claim.amountPaid) / 100));
+    setUtrNumber("");
+    setScreenshot(null);
+    setClaimErrors({});
+    setSheetOpen(true);
+  };
   const activeReceiver = receivers.find((r) => r.role === paidTo) || receivers[0];
   const shownReceiver = receivers[selectedReceiverIdx] || receivers[0] || null;
 
@@ -348,6 +365,27 @@ export default function TenantPaymentsPage() {
                 </span>
               )}
             </div>
+
+            {latestRejectedClaim && (
+              <div className="flex flex-col gap-2.5 rounded-2xl border border-danger/30 bg-danger-soft p-3.5 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <p className="font-display text-xs font-bold text-danger sm:text-sm">
+                    Payment Proof Rejected ({formatINR(latestRejectedClaim.amountPaid)} · {latestRejectedClaim.billingMonth})
+                  </p>
+                  <p className="mt-0.5 text-xs text-danger/90">
+                    Reason: {latestRejectedClaim.rejectionReason || "Please verify your UTR/screenshot and upload again."}
+                  </p>
+                </div>
+                <Button
+                  variant="danger"
+                  onClick={() => openReuploadForClaim(latestRejectedClaim)}
+                  className="shrink-0"
+                >
+                  <Upload className="h-4 w-4" aria-hidden="true" />
+                  Re-upload Proof
+                </Button>
+              </div>
+            )}
 
             {/* Crisp Sticky Tabs */}
             <HorizontalChipRail
@@ -587,8 +625,18 @@ export default function TenantPaymentsPage() {
                               {c.rejectionReason}
                             </p>
                           )}
-                          {(c.proofUrl || c.status === "APPROVED") && (
+                          {(c.proofUrl || c.status === "APPROVED" || (c.status === "REJECTED" && openCycleIds.has(String(c.subscriptionId)))) && (
                             <div className="flex flex-wrap items-center gap-2 pl-[52px]">
+                              {c.status === "REJECTED" && openCycleIds.has(String(c.subscriptionId)) && (
+                                <button
+                                  type="button"
+                                  onClick={() => openReuploadForClaim(c)}
+                                  className="tap-press inline-flex min-h-[34px] items-center gap-1 rounded-full bg-danger-soft px-3 text-[11px] font-bold text-danger"
+                                >
+                                  <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                                  Re-upload Proof
+                                </button>
+                              )}
                               {c.status === "APPROVED" && (
                                 <a
                                   href={`/api/claims/${c._id}/receipt`}

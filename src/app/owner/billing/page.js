@@ -61,11 +61,27 @@ export default function OwnerBillingPage() {
   const [renewConfirmOpen, setRenewConfirmOpen] = useState(false);
   const [recErrors, setRecErrors] = useState({});
   const [initialQuery, setInitialQuery] = useState("");
+  const [activeTab, setActiveTab] = useState("tenants");
+  const [pendingClaimsCount, setPendingClaimsCount] = useState(0);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const q = new URLSearchParams(window.location.search).get("q") || "";
+    const params = new URLSearchParams(window.location.search);
+    const q = params.get("q") || "";
+    const tab = params.get("tab") || "";
     if (q) setInitialQuery(q);
+    if (["tenants", "claims", "cycles", "upi", "emails"].includes(tab)) {
+      setActiveTab(tab);
+    }
+  }, []);
+
+  const loadPendingClaimsCount = useCallback(async () => {
+    try {
+      const res = await apiFetch("/api/claims?status=PENDING");
+      setPendingClaimsCount((res.claims || []).length);
+    } catch {
+      // non-fatal badge count
+    }
   }, []);
 
   const loadReceivers = useCallback(async () => {
@@ -102,7 +118,8 @@ export default function OwnerBillingPage() {
   useEffect(() => {
     loadReceivers();
     loadSubscriptions();
-  }, [loadReceivers, loadSubscriptions]);
+    loadPendingClaimsCount();
+  }, [loadReceivers, loadSubscriptions, loadPendingClaimsCount]);
 
   useEffect(() => {
     loadEmailLogs(emailFilter);
@@ -283,7 +300,8 @@ export default function OwnerBillingPage() {
         </div>
 
         <AppTabs
-          defaultValue="tenants"
+          value={activeTab}
+          onValueChange={setActiveTab}
           tabs={[
             {
               value: "tenants",
@@ -292,7 +310,7 @@ export default function OwnerBillingPage() {
             },
             {
               value: "claims",
-              label: "Payment Proofs",
+              label: pendingClaimsCount > 0 ? `Payment Proofs (${pendingClaimsCount})` : "Payment Proofs",
               content: <ClaimsVerifier role="OWNER" />,
             },
             {
