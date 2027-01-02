@@ -470,7 +470,7 @@ export function AppShell({ children, expectedRole }) {
         </Sidebar>
 
         {/* Main Content Shell */}
-        <SidebarInset className="w-full min-w-0 overflow-x-clip bg-background pb-[calc(5.25rem+env(safe-area-inset-bottom))] lg:pb-8">
+        <SidebarInset className="w-full min-w-0 overflow-x-clip bg-background pb-[calc(5.25rem+env(safe-area-inset-bottom))] [[data-keyboard-open=true]_&]:pb-4 lg:pb-8 lg:[[data-keyboard-open=true]_&]:pb-8">
           {/* Unified App Header (Swiggy / Zomato style on mobile, Breadcrumb bar on desktop) */}
           <header className="sticky top-0 z-20 flex min-h-[calc(3.5rem+env(safe-area-inset-top))] w-full min-w-0 items-end border-b border-border/80 bg-surface/94 px-3 pt-[env(safe-area-inset-top)] backdrop-blur-md sm:px-6 lg:min-h-14 lg:items-center lg:pt-0">
             <div className="flex h-14 w-full min-w-0 items-center justify-between gap-2">
@@ -671,7 +671,7 @@ export function AppShell({ children, expectedRole }) {
         {/* Native-Style Mobile Bottom Navigation (4 or 5 tabs, zero hamburger drawer) */}
         <nav
           aria-label="Bottom Navigation"
-          className={`fixed inset-x-0 bottom-0 z-30 grid ${bottomColClass} border-t border-border/90 bg-surface/96 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_20px_rgba(15,23,42,0.05)] backdrop-blur-lg lg:hidden`}
+          className={`fixed inset-x-0 bottom-0 z-30 grid ${bottomColClass} border-t border-border/90 bg-surface/96 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_20px_rgba(15,23,42,0.05)] backdrop-blur-lg [[data-keyboard-open=true]_&]:hidden lg:hidden`}
         >
           {nav.bottomTabs.map((tab) => {
             const Icon = tab.icon;

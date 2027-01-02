@@ -111,7 +111,7 @@ function DialogContent({
   return <DialogContentPart
     className={withClass(
       cn(
-        "fixed inset-0 m-auto h-fit max-h-[calc(100dvh-32px)] w-[min(var(--dialog-width,440px),calc(100vw-32px))] max-w-none overflow-y-auto overscroll-contain",
+        "fixed inset-0 m-auto h-fit max-h-[calc(var(--vvh,100dvh)-32px)] w-[min(var(--dialog-width,440px),calc(100vw-32px))] max-w-none overflow-y-auto overscroll-contain",
         "border-0 p-[var(--dialog-padding,1.25rem)] outline-none backdrop:bg-transparent",
         "rounded-[var(--dialog-radius,18px)] bg-[var(--dialog-face,var(--popover))] text-[color:var(--dialog-ink,var(--popover-foreground))]",
         "shadow-[0_0_0_1px_rgb(0_0_0/0.06),0_2px_6px_-2px_rgb(0_0_0/0.08),0_24px_56px_-12px_rgb(0_0_0/0.28)]",
@@ -122,7 +122,7 @@ function DialogContent({
         "data-[presentation=sheet]:m-0 data-[presentation=sheet]:w-auto! data-[presentation=sheet]:min-w-0! data-[presentation=sheet]:max-w-none! data-[presentation=sheet]:rounded-b-none",
         "data-[presentation=sheet]:pt-6 data-[presentation=sheet]:pb-[calc(0.75rem+env(safe-area-inset-bottom))]",
         "data-[presentation=sheet]:after:pointer-events-none data-[presentation=sheet]:after:absolute data-[presentation=sheet]:after:top-2 data-[presentation=sheet]:after:left-1/2 data-[presentation=sheet]:after:h-1 data-[presentation=sheet]:after:w-9 data-[presentation=sheet]:after:-translate-x-1/2 data-[presentation=sheet]:after:rounded-full data-[presentation=sheet]:after:bg-foreground/15 data-[presentation=sheet]:after:content-['']",
-        "data-[presentation=sheet]:max-h-[calc(100dvh-3rem)]"
+        "data-[presentation=sheet]:max-h-[calc(var(--vvh,100dvh)-1.5rem)] data-[presentation=sheet]:bottom-[var(--kb-height,0px)]"
       ),
       className
     )}

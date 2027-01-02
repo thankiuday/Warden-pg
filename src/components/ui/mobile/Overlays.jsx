@@ -21,7 +21,7 @@ export function StickyBottomBar({ children, className = "" }) {
   return (
     <div
       className={cn(
-        "fixed inset-x-0 bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-20 border-t border-border/80 bg-surface/95 px-3.5 py-2.5 shadow-[0_-6px_24px_rgba(15,23,42,0.08)] backdrop-blur-lg lg:hidden",
+        "fixed inset-x-0 bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-20 border-t border-border/80 bg-surface/95 px-3.5 py-2.5 shadow-[0_-6px_24px_rgba(15,23,42,0.08)] backdrop-blur-lg [[data-keyboard-open=true]_&]:hidden lg:hidden",
         className
       )}
     >
@@ -49,7 +49,7 @@ export function FabButton({
       }}
       aria-label={ariaLabel || label}
       className={cn(
-        "tap-press fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-4 z-30 inline-flex h-14 min-w-[56px] items-center justify-center gap-2 rounded-full bg-primary px-5 font-display text-sm font-bold text-primary-foreground shadow-elevated ring-2 ring-surface/90 transition hover:bg-primary-hover focus:outline-none focus-visible:ring-4 focus-visible:ring-primary/35 lg:bottom-6 lg:right-6 lg:h-12",
+        "tap-press fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-4 z-30 inline-flex h-14 min-w-[56px] items-center justify-center gap-2 rounded-full bg-primary px-5 font-display text-sm font-bold text-primary-foreground shadow-elevated ring-2 ring-surface/90 transition hover:bg-primary-hover focus:outline-none focus-visible:ring-4 focus-visible:ring-primary/35 [[data-keyboard-open=true]_&]:hidden lg:bottom-6 lg:right-6 lg:h-12 lg:[[data-keyboard-open=true]_&]:inline-flex",
         className
       )}
     >
@@ -67,7 +67,7 @@ export function SheetFooterBar({ children, className = "" }) {
   return (
     <div
       className={cn(
-        "sticky -bottom-5 -mx-5 mt-4 flex items-center gap-2.5 border-t border-border/80 bg-surface/95 px-5 py-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom))] backdrop-blur-md sm:-bottom-6 sm:-mx-6 sm:px-6 sm:pb-4",
+        "sticky -bottom-5 -mx-5 mt-4 flex items-center gap-2.5 border-t border-border/80 bg-surface/95 px-5 py-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom))] backdrop-blur-md [[data-keyboard-open=true]_&]:static [[data-keyboard-open=true]_&]:mx-0 [[data-keyboard-open=true]_&]:px-0 [[data-keyboard-open=true]_&]:pb-2 [[data-keyboard-open=true]_&]:backdrop-blur-none sm:-bottom-6 sm:-mx-6 sm:px-6 sm:pb-4",
         className
       )}
     >

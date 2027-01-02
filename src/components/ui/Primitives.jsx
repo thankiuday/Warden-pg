@@ -297,7 +297,7 @@ export function BottomSheet({ open, onClose, title, subtitle, children }) {
       presentation="auto"
     >
       <DialogBackdrop />
-      <DialogContent className="max-h-[var(--available-height,90vh)] w-full overflow-y-auto p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:max-w-lg sm:p-6">
+      <DialogContent className="max-h-[min(var(--available-height,90dvh),calc(var(--vvh,100dvh)-1.5rem))] w-full overflow-y-auto p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] [[data-keyboard-open=true]_&]:pb-[calc(1.25rem+var(--kb-height,0px))] sm:max-w-lg sm:p-6">
         <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-muted-foreground/30 sm:hidden" />
         <DialogHeader className="relative mb-4 pr-10">
           <DialogTitle className="font-display text-lg font-semibold text-foreground">

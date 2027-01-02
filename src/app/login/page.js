@@ -224,23 +224,23 @@ export default function LoginPage() {
       {/* Mobile App Hero + Sheet-Style Login / Desktop Sign-In Column */}
       <div className="flex min-h-dvh flex-col bg-gradient-to-br from-slate-900 via-indigo-950 to-indigo-900 lg:col-span-7 lg:items-center lg:justify-center lg:bg-none lg:px-6 lg:py-8">
         {/* Mobile Brand Hero Strip */}
-        <div className="flex flex-col items-start px-5 pb-8 pt-[calc(2.5rem+env(safe-area-inset-top))] text-white lg:hidden">
-          <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-white/15 ring-1 ring-white/20 backdrop-blur-sm">
+        <div className="flex flex-col items-start px-5 pb-8 pt-[calc(2.5rem+env(safe-area-inset-top))] text-white transition-all [[data-keyboard-open=true]_&]:pb-3 [[data-keyboard-open=true]_&]:pt-[calc(0.75rem+env(safe-area-inset-top))] lg:hidden">
+          <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-white/15 ring-1 ring-white/20 backdrop-blur-sm [[data-keyboard-open=true]_&]:hidden">
             <Building2 className="h-6 w-6 text-white" aria-hidden="true" />
           </div>
           <span className="text-[11px] font-bold uppercase tracking-widest text-indigo-200">
             Warden PG
           </span>
-          <h1 className="mt-1 font-display text-2xl font-bold leading-tight tracking-tight">
+          <h1 className="mt-1 font-display text-2xl font-bold leading-tight tracking-tight [[data-keyboard-open=true]_&]:text-lg">
             Smart living, made effortless.
           </h1>
-          <p className="mt-1 text-xs text-indigo-200/90">
+          <p className="mt-1 text-xs text-indigo-200/90 [[data-keyboard-open=true]_&]:hidden">
             Rent, Wi-Fi, receipts &amp; support for residents and staff.
           </p>
         </div>
 
         {/* White rounded-t-3xl sheet on mobile, crisp elevated card on desktop */}
-        <div className="flex flex-1 flex-col rounded-t-[2rem] bg-surface px-5 pb-[calc(1.75rem+env(safe-area-inset-bottom))] pt-7 shadow-[0_-12px_40px_rgba(15,23,42,0.2)] lg:w-full lg:max-w-md lg:flex-initial lg:rounded-3xl lg:border lg:border-border lg:p-8 lg:shadow-elevated">
+        <div className="flex flex-1 flex-col rounded-t-[2rem] bg-surface px-5 pb-[calc(1.75rem+env(safe-area-inset-bottom))] pt-7 shadow-[0_-12px_40px_rgba(15,23,42,0.2)] [[data-keyboard-open=true]_&]:pb-[calc(1.5rem+var(--kb-height,0px))] [[data-keyboard-open=true]_&]:pt-5 lg:w-full lg:max-w-md lg:flex-initial lg:rounded-3xl lg:border lg:border-border lg:p-8 lg:shadow-elevated">
           <div className="mb-5 hidden lg:block">
             <h1 className="font-display text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
               Welcome back

@@ -113,9 +113,27 @@
 @layer base {
   html {
     scroll-padding-top: calc(var(--app-header-h, 3.5rem) + 0.75rem);
-    scroll-padding-bottom: calc(var(--app-bottom-nav-h, 4.5rem) + 1rem);
+    scroll-padding-bottom: calc(var(--app-bottom-nav-h, 4.5rem) + var(--kb-height, 0px) + 1.5rem);
     overflow-x: clip;
     overscroll-behavior-y: contain;
+  }
+
+  html[data-keyboard-open="true"] {
+    scroll-padding-bottom: calc(var(--kb-height, 0px) + 2rem);
+  }
+
+  @media (max-width: 1023px) {
+    html[data-keyboard-open="true"] main {
+      padding-bottom: calc(var(--kb-height, 0px) + 2rem);
+    }
+  }
+
+  @media (max-width: 639px) {
+    input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]),
+    select,
+    textarea {
+      font-size: max(16px, 1em);
+    }
   }
 
   body {

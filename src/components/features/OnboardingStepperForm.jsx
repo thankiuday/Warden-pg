@@ -644,7 +644,7 @@ export function OnboardingStepperForm({ bed, busy, onSubmit, actorRole = "OWNER"
           </div>
         </StepperPanel>
 
-        <div className="sticky -bottom-5 -mx-5 mt-3 flex items-center justify-between gap-2.5 border-t border-border/80 bg-surface/95 px-5 py-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom))] backdrop-blur-md sm:-bottom-6 sm:-mx-6 sm:px-6 sm:pb-4">
+        <div className="sticky -bottom-5 -mx-5 mt-3 flex items-center justify-between gap-2.5 border-t border-border/80 bg-surface/95 px-5 py-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom))] backdrop-blur-md [[data-keyboard-open=true]_&]:static [[data-keyboard-open=true]_&]:mx-0 [[data-keyboard-open=true]_&]:px-0 [[data-keyboard-open=true]_&]:pb-2 [[data-keyboard-open=true]_&]:backdrop-blur-none sm:-bottom-6 sm:-mx-6 sm:px-6 sm:pb-4">
           <StepperPrevious
             type="button"
             className="tap-press inline-flex min-h-[44px] items-center justify-center rounded-xl border border-border bg-surface px-4 py-2 text-xs font-semibold text-foreground hover:bg-muted disabled:opacity-40"
