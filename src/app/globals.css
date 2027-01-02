@@ -11,11 +11,11 @@
   --color-primary: #4F46E5;
   --color-primary-hover: #4338CA;
   --color-primary-soft: #EEF2FF;
-  --color-success: #047857;
+  --color-success: #0D7A5F;
   --color-success-soft: #ECFDF5;
-  --color-warning: #B45309;
-  --color-warning-soft: #FFFBEB;
-  --color-danger: #E11D48;
+  --color-warning: #A16207;
+  --color-warning-soft: #FEFCE8;
+  --color-danger: #BE123C;
   --color-danger-soft: #FFF1F2;
   --color-info: #0369A1;
   --color-info-soft: #F0F9FF;
@@ -67,11 +67,11 @@
   --primary-hover: #4338CA;
   --primary-soft: #EEF2FF;
   --primary-foreground: #FFFFFF;
-  --success: #047857;
+  --success: #0D7A5F;
   --success-soft: #ECFDF5;
-  --warning: #B45309;
-  --warning-soft: #FFFBEB;
-  --danger: #E11D48;
+  --warning: #A16207;
+  --warning-soft: #FEFCE8;
+  --danger: #BE123C;
   --danger-soft: #FFF1F2;
   --info: #0369A1;
   --info-soft: #F0F9FF;
@@ -88,9 +88,9 @@
   --ring: #4F46E5;
   --radius: 0.75rem;
   --chart-1: #4F46E5;
-  --chart-2: #047857;
-  --chart-3: #B45309;
-  --chart-4: #E11D48;
+  --chart-2: #0D7A5F;
+  --chart-3: #A16207;
+  --chart-4: #BE123C;
   --chart-5: #0369A1;
 
   /* UI SDK core tokens aligned with design system */
@@ -102,7 +102,7 @@
   --ui-input: #CBD5E1;
   --ui-primary: #4F46E5;
   --ui-primary-foreground: #FFFFFF;
-  --ui-destructive: #E11D48;
+  --ui-destructive: #BE123C;
   --ui-ring: rgba(79, 70, 229, 0.2);
   --ui-ring-border: #4F46E5;
   --ui-radius: 0.75rem;

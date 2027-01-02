@@ -274,6 +274,7 @@ export function PinBoxInput({
   disabled,
   autoFocus = false,
   masked = false,
+  placeholder = "•",
   className = "",
 }) {
   return (
@@ -300,18 +301,34 @@ export function PinBoxInput({
         className="w-full justify-start"
       >
         <OTPInputGroup className="grid w-full grid-cols-4 gap-2.5 sm:gap-3">
-          {[0, 1, 2, 3].map((idx) => (
-            <OTPInputSlot
-              key={idx}
-              index={idx}
-              className={cn(
-                "tabular-nums h-14 w-full rounded-2xl border border-input bg-surface text-xl font-bold shadow-xs transition",
-                "focus:border-primary focus:ring-3 focus:ring-primary/20",
-                masked && value[idx] && "text-transparent [text-shadow:0_0_0_#0F172A]",
-                error && "border-danger/60 bg-danger-soft/30"
-              )}
-            />
-          ))}
+          {[0, 1, 2, 3].map((idx) => {
+            const ph = placeholder ? (placeholder[idx] ?? placeholder[0]) : "";
+            return (
+              <OTPInputSlot
+                key={idx}
+                index={idx}
+                className={cn(
+                  "tabular-nums h-14 w-full rounded-2xl border border-input bg-surface text-xl font-bold shadow-xs transition",
+                  "focus:border-primary focus:ring-3 focus:ring-primary/20",
+                  masked && value[idx] && "text-transparent [text-shadow:0_0_0_#0F172A]",
+                  error && "border-danger/60 bg-danger-soft/30"
+                )}
+              >
+                {(state) =>
+                  state.char ? (
+                    <span className="inline-block">{state.char}</span>
+                  ) : !state.hasFakeCaret && ph ? (
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none select-none text-base font-medium text-muted-foreground/45"
+                    >
+                      {ph}
+                    </span>
+                  ) : null
+                }
+              </OTPInputSlot>
+            );
+          })}
         </OTPInputGroup>
       </OTPInput>
       {helper && !error && (

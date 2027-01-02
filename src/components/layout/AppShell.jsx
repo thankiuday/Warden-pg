@@ -68,7 +68,6 @@ import {
   ArrowLeft,
   ArrowRight,
   Bell,
-  Building2,
   CheckCheck,
   ChevronsUpDown,
   Command as CommandIcon,
@@ -82,6 +81,7 @@ import {
   UserCircle,
 } from "lucide-react";
 import { apiFetch } from "@/components/ui/ApiClient.js";
+import { BrandLogoMark } from "@/components/ui/BrandLogo.jsx";
 import { useToast, useUIPreferences } from "@/components/ui/ClientProviders.jsx";
 import {
   AppAvatar,
@@ -349,9 +349,7 @@ export function AppShell({ children, expectedRole }) {
               href={nav.homeHref}
               className="flex min-w-0 items-center gap-2.5 overflow-hidden"
             >
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-sm">
-                <Building2 className="h-4 w-4" aria-hidden="true" />
-              </div>
+              <BrandLogoMark className="h-8 w-8 rounded-lg" variant="filled" />
               <div className="min-w-0 group-data-[collapsible=icon]/sidebar:hidden">
                 <div className="truncate font-display text-sm font-bold text-foreground">
                   Warden PG
@@ -533,9 +531,7 @@ export function AppShell({ children, expectedRole }) {
                   </>
                 ) : routeMeta.isHomeRoute ? (
                   <div className="flex min-w-0 items-center gap-2.5">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-xs">
-                      <Building2 className="h-4.5 w-4.5" aria-hidden="true" />
-                    </div>
+                    <BrandLogoMark className="h-9 w-9 rounded-xl" variant="filled" />
                     <div className="min-w-0">
                       <span className="block truncate font-display text-sm font-bold leading-tight text-foreground">
                         {user?.role === "TENANT" && user?.roomNumber

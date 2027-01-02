@@ -12,6 +12,7 @@ import {
   Button,
   Card,
   DatePickerField,
+  EmptyState,
   InputField,
   RadioGroupField,
   StatusPill,
@@ -117,42 +118,63 @@ export default function OwnerHelpdeskPage() {
             {
               value: "notices",
               label: `Announcements (${announcements.length})`,
-              content: (
-                <div className="grid gap-3 sm:grid-cols-2">
-                  {announcements.map((a) => (
-                    <Card key={a._id} className="space-y-3">
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <div className="flex items-center gap-1.5">
-                            {a.isPinned && (
-                              <Pin className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                            )}
-                            <Megaphone className="h-3.5 w-3.5 text-warning" aria-hidden="true" />
-                            <h3 className="font-display text-sm font-bold text-foreground">
-                              {a.title}
-                            </h3>
+              content:
+                announcements.length === 0 ? (
+                  <EmptyState
+                    icon={Megaphone}
+                    title="No announcements yet"
+                    description="Publish a pinned notice for Wi-Fi updates, water cleaning, or house rules."
+                    action={
+                      <Button onClick={() => setAnnOpen(true)}>
+                        <Plus className="h-4 w-4" aria-hidden="true" />
+                        Publish Notice
+                      </Button>
+                    }
+                  />
+                ) : (
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {announcements.map((a) => (
+                      <Card key={a._id} className="space-y-3">
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <div className="flex items-center gap-1.5">
+                              {a.isPinned && (
+                                <Pin className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                              )}
+                              <Megaphone className="h-3.5 w-3.5 text-warning" aria-hidden="true" />
+                              <h3 className="font-display text-sm font-bold text-foreground">
+                                {a.title}
+                              </h3>
+                            </div>
+                            <p className="mt-1 text-xs text-muted-foreground">{a.message}</p>
+                            <p className="mt-1.5 text-[11px] text-muted-foreground">
+                              Posted {formatDateDDMMMYYYY(a.createdAt)}
+                              {a.expiresAt ? ` · Expires ${formatDateDDMMMYYYY(a.expiresAt)}` : ""}
+                            </p>
                           </div>
-                          <p className="mt-1 text-xs text-muted-foreground">{a.message}</p>
-                          <p className="mt-1.5 text-[11px] text-muted-foreground">
-                            Posted {formatDateDDMMMYYYY(a.createdAt)}
-                            {a.expiresAt ? ` · Expires ${formatDateDDMMMYYYY(a.expiresAt)}` : ""}
-                          </p>
+                          <StatusPill status={a.priority} />
                         </div>
-                        <StatusPill status={a.priority} />
-                      </div>
-                      <SwitchField
-                        label="Visible to Tenants"
-                        checked={Boolean(a.isActive)}
-                        onCheckedChange={() => toggleNoticeActive(a)}
-                      />
-                    </Card>
-                  ))}
-                </div>
-              ),
+                        <SwitchField
+                          label="Visible to Tenants"
+                          checked={Boolean(a.isActive)}
+                          onCheckedChange={() => toggleNoticeActive(a)}
+                        />
+                      </Card>
+                    ))}
+                  </div>
+                ),
             },
           ]}
         />
       </div>
+
+      {activeTab === "notices" && (
+        <FabButton
+          icon={Plus}
+          label="Publish Notice"
+          onClick={() => setAnnOpen(true)}
+        />
+      )}
 
       <BottomSheet
         open={annOpen}

@@ -225,8 +225,12 @@ export default function OwnerDepositsPage() {
         />
 
         {/* Compact Escrow Balance Hero + Inline Sub-metrics */}
-        <div className="overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 via-indigo-950 to-indigo-900 p-4 text-white shadow-elevated sm:p-5">
-          <div className="flex items-start justify-between gap-3">
+        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 via-indigo-950 to-indigo-900 p-4 text-white shadow-elevated sm:p-5">
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+            <div className="absolute -right-10 -top-10 h-40 w-40 rounded-full bg-primary/30 blur-3xl" />
+            <div className="absolute inset-0 bg-[radial-gradient(rgba(255,255,255,0.06)_1px,transparent_1px)] [background-size:18px_18px] [mask-image:linear-gradient(to_bottom,black,transparent)]" />
+          </div>
+          <div className="relative z-10 flex items-start justify-between gap-3">
             <div>
               <ReportTip
                 title="Security Deposits On Hold"
@@ -254,7 +258,7 @@ export default function OwnerDepositsPage() {
             </div>
             <ShieldCheck className="h-6 w-6 text-emerald-300" aria-hidden="true" />
           </div>
-          <div className="mt-3.5 grid grid-cols-3 divide-x divide-white/15 rounded-2xl bg-white/10 py-2.5 text-center backdrop-blur-sm">
+          <div className="relative z-10 mt-3.5 grid grid-cols-3 divide-x divide-white/15 rounded-2xl bg-white/10 py-2.5 text-center backdrop-blur-sm">
             <ReportTip
               title="Deposits To Collect"
               shows="Agreed security deposits from tenants that have not yet been collected and recorded."
@@ -263,7 +267,7 @@ export default function OwnerDepositsPage() {
             >
               <div className="px-2">
                 <span className="block text-[10px] font-medium text-indigo-200">To Collect</span>
-                <p className="tabular-nums mt-0.5 text-xs font-bold text-amber-300">
+                <p className="tabular-nums mt-0.5 text-xs font-bold text-amber-200">
                   {formatINR(summary.totalPendingCollection)}
                 </p>
               </div>
@@ -276,7 +280,7 @@ export default function OwnerDepositsPage() {
             >
               <div className="px-2">
                 <span className="block text-[10px] font-medium text-indigo-200">Refund Queue</span>
-                <p className="tabular-nums mt-0.5 text-xs font-bold text-rose-300">
+                <p className="tabular-nums mt-0.5 text-xs font-bold text-rose-200">
                   {formatINR(summary.totalRefundPending)}
                 </p>
               </div>
@@ -289,7 +293,7 @@ export default function OwnerDepositsPage() {
             >
               <div className="px-2">
                 <span className="block text-[10px] font-medium text-indigo-200">Refunded</span>
-                <p className="tabular-nums mt-0.5 text-xs font-bold text-emerald-300">
+                <p className="tabular-nums mt-0.5 text-xs font-bold text-emerald-200">
                   {formatINR(summary.totalRefunded)}
                 </p>
               </div>

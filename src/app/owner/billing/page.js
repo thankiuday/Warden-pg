@@ -12,7 +12,7 @@ import {
   TableRow,
 } from "@/components/keyframery/table";
 import { Toolbar } from "@/components/keyframery/toolbar";
-import { FileBarChart2, Mail, Pencil, PiggyBank, Plus, QrCode, RefreshCw, RotateCcw, Send, Trash2, Wallet, Zap } from "lucide-react";
+import { CalendarClock, CheckCheck, FileBarChart2, Mail, Pencil, PiggyBank, Plus, QrCode, RefreshCw, RotateCcw, Send, Trash2, Wallet, Zap } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader.jsx";
 import { ClaimsVerifier } from "@/components/features/ClaimsVerifier.jsx";
 import { TenantPaymentMatrix } from "@/components/features/TenantPaymentMatrix.jsx";
@@ -299,6 +299,63 @@ export default function OwnerBillingPage() {
           })}
         </div>
 
+        {/* Compact Quick-Jump Summary Strip */}
+        <div className="grid grid-cols-3 gap-2.5">
+          <button
+            type="button"
+            onClick={() => setActiveTab("claims")}
+            className={`tap-press flex items-center gap-2.5 rounded-2xl border bg-surface p-3 text-left shadow-card transition ${
+              activeTab === "claims" ? "border-primary/50 ring-2 ring-primary/15" : "border-border"
+            }`}
+          >
+            <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${pendingClaimsCount > 0 ? "bg-warning-soft text-warning" : "bg-success-soft text-success"}`}>
+              <CheckCheck className="h-4 w-4" aria-hidden="true" />
+            </div>
+            <div className="min-w-0">
+              <p className="tabular-nums font-display text-base font-bold leading-tight text-foreground">
+                {pendingClaimsCount}
+              </p>
+              <p className="truncate text-[11px] font-medium text-muted-foreground">Proofs</p>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("cycles")}
+            className={`tap-press flex items-center gap-2.5 rounded-2xl border bg-surface p-3 text-left shadow-card transition ${
+              activeTab === "cycles" ? "border-primary/50 ring-2 ring-primary/15" : "border-border"
+            }`}
+          >
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary">
+              <CalendarClock className="h-4 w-4" aria-hidden="true" />
+            </div>
+            <div className="min-w-0">
+              <p className="tabular-nums font-display text-base font-bold leading-tight text-foreground">
+                {subscriptions.length}
+              </p>
+              <p className="truncate text-[11px] font-medium text-muted-foreground">Cycles</p>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("upi")}
+            className={`tap-press flex items-center gap-2.5 rounded-2xl border bg-surface p-3 text-left shadow-card transition ${
+              activeTab === "upi" ? "border-primary/50 ring-2 ring-primary/15" : "border-border"
+            }`}
+          >
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-info-soft text-info">
+              <QrCode className="h-4 w-4" aria-hidden="true" />
+            </div>
+            <div className="min-w-0">
+              <p className="tabular-nums font-display text-base font-bold leading-tight text-foreground">
+                {receivers.filter((r) => r.active).length}
+              </p>
+              <p className="truncate text-[11px] font-medium text-muted-foreground">Active QRs</p>
+            </div>
+          </button>
+        </div>
+
         <AppTabs
           value={activeTab}
           onValueChange={setActiveTab}
@@ -415,7 +472,7 @@ export default function OwnerBillingPage() {
                           return (
                             <div
                               key={sub._id}
-                              className="space-y-2.5 rounded-xl border border-border bg-background/50 p-3.5 text-xs"
+                              className="space-y-2.5 rounded-2xl border border-border bg-surface p-4 text-xs shadow-card"
                             >
                               <div className="flex items-start justify-between gap-2">
                                 <div>
@@ -439,10 +496,13 @@ export default function OwnerBillingPage() {
                                   }
                                 />
                               </div>
-                              <p className="tabular-nums text-muted-foreground">
-                                {formatDateDDMMMYYYY(sub.cycleStart)} –{" "}
-                                {formatDateDDMMMYYYY(sub.cycleEnd)} · Due{" "}
-                                <strong>{formatDateDDMMMYYYY(sub.dueDate)}</strong>
+                              <p className="tabular-nums inline-flex items-center gap-1.5 text-muted-foreground">
+                                <CalendarClock className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                                <span>
+                                  {formatDateDDMMMYYYY(sub.cycleStart)} –{" "}
+                                  {formatDateDDMMMYYYY(sub.cycleEnd)} · Due{" "}
+                                  <strong className="text-foreground">{formatDateDDMMMYYYY(sub.dueDate)}</strong>
+                                </span>
                               </p>
                               <div className="flex items-center justify-between gap-2 border-t border-border pt-2">
                                 <span className="tabular-nums font-bold text-foreground">
