@@ -1,18 +1,23 @@
 import { v2 as cloudinary } from "cloudinary";
+import { AppError } from "./apiResponse.js";
 import { getEnv } from "./env.js";
 
 function configureCloudinary() {
   const { cloudinary: cfg } = getEnv();
-  if (!cfg.cloudName || !cfg.apiKey || !cfg.apiSecret) {
+  const cloudName = String(cfg.cloudName || "").trim();
+  const apiKey = String(cfg.apiKey || "").trim();
+  const apiSecret = String(cfg.apiSecret || "").trim();
+  const baseFolder = String(cfg.baseFolder || "warden-pg").trim().replace(/^\/+|\/+$/g, "");
+  if (!cloudName || !apiKey || !apiSecret) {
     return null;
   }
   cloudinary.config({
-    cloud_name: cfg.cloudName,
-    api_key: cfg.apiKey,
-    api_secret: cfg.apiSecret,
+    cloud_name: cloudName,
+    api_key: apiKey,
+    api_secret: apiSecret,
     secure: true,
   });
-  return cfg;
+  return { cloudName, apiKey, apiSecret, baseFolder };
 }
 
 export function isCloudinaryConfigured() {
@@ -77,21 +82,46 @@ export async function uploadBufferAndVerify({
   }
 
   const folder = `${cfg.baseFolder}/${subFolder}`;
-  const result = await new Promise((resolve, reject) => {
-    const stream = cloudinary.uploader.upload_stream(
-      {
-        folder,
-        resource_type: resourceType,
-        public_id: publicId,
-        overwrite: true,
-      },
-      (err, res) => {
-        if (err) return reject(err);
-        return resolve(res);
-      }
+  let result;
+  try {
+    result = await new Promise((resolve, reject) => {
+      const stream = cloudinary.uploader.upload_stream(
+        {
+          folder,
+          resource_type: resourceType,
+          public_id: publicId,
+          overwrite: true,
+        },
+        (err, res) => {
+          if (err) return reject(err);
+          return resolve(res);
+        }
+      );
+      stream.end(buffer);
+    });
+  } catch (err) {
+    const httpCode = err?.http_code || err?.error?.http_code || 502;
+    const rawMsg = err?.message || err?.error?.message || "Cloudinary upload failed";
+    console.error("[CLOUDINARY_UPLOAD_ERROR]", {
+      httpCode,
+      name: err?.name,
+      message: rawMsg,
+      folder,
+      resourceType,
+    });
+    if (httpCode === 401 || httpCode === 403) {
+      throw new AppError(
+        `Cloud storage upload was rejected by Cloudinary (HTTP ${httpCode}). Verify CLOUDINARY_API_KEY has upload/create permissions and credentials are valid.`,
+        502,
+        "STORAGE_UPLOAD_FORBIDDEN"
+      );
+    }
+    throw new AppError(
+      `Cloud storage upload failed (${rawMsg}). Please try again.`,
+      502,
+      "STORAGE_UPLOAD_FAILED"
     );
-    stream.end(buffer);
-  });
+  }
 
   if (!result?.public_id || !result?.secure_url) {
     throw new Error("Cloudinary upload did not return valid metadata.");
